@@ -1,0 +1,25 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { Client, pool, resetDatabase, startServer } from './helpers.js';
+import { managedDay } from '../server/lib/managed.js';
+import { addDays, todayKST } from '../server/lib/dates.js';
+let server, base;
+before(async () => { await resetDatabase(); ({ server, base } = await startServer()); });
+after(async () => { server.close(); await pool.end(); });
+test('키오스크 사용 off: the seat number alone is 착석, no 라운지', async () => {
+  const c = new Client(base); const id = await c.login();
+  const date = addDays(todayKST(), -1);
+  const times = [['08:30', '08:59'], ...Array.from({ length: 15 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`])];
+  const at = (t) => `${date} ${t}+09`;
+  await pool.query(`INSERT INTO greenlamp_seats(id,user_id,seat,at) VALUES (gen_random_uuid(),$1,'C.S05',$2),(gen_random_uuid(),$1,'',$3)`, [id, at('12:55'), at('15:55')]);
+  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes) VALUES (gen_random_uuid(),$1,$2,$3,$4,180)`, [id, date, at('12:55'), at('15:55')]);
+  const on = { managed: { on: true, times, days: {} }, kioskUse: true };
+  const off = { ...on, kioskUse: false };
+  const now = Date.parse(`${date}T23:59:00+09:00`);
+  const a = (await managedDay(id, date, { settings: on, now, blocks: [] })).find((p) => p.start === '13:00');
+  const b = (await managedDay(id, date, { settings: off, now, blocks: [] })).find((p) => p.start === '13:00');
+  assert.equal(a.sat, false);
+  assert.equal(b.sat, true);
+  assert.equal(b.seat, 'C.S05');
+  assert.equal(b.lounge, '');
+});

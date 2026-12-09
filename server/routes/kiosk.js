@@ -389,6 +389,8 @@ router.get('/kiosk/seat-log', async (req, res) => {
 
 /** 'seated' held without a face while 그린램프 has the student in the lounge or 스퀘어: not at the desk. */
 export function loungeIfNotAtDesk(/** @type {any} */ current, /** @type {any} */ where) {
+  // 키오스크 사용 off: 그린램프's seat alone (a 클래스룸 seat is 착석)
+  if (where?.kioskOn === false && where.place === 'desk') return { kind: 'seated', at: where.since ? hm(new Date(where.since)) : current?.at ?? '', reason: '', detail: '' };
   if (current?.kind !== 'seated' || !where) return current;
   if (where.place === 'lounge' || where.place === 'square') return { ...current, kind: 'away', reason: where.place === 'square' ? '스퀘어' : '라운지' };
   return current;

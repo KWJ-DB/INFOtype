@@ -455,7 +455,9 @@ export async function whereNow(/** @type {string} */ userId) {
   // the desk is the kiosk seeing the face: 그린램프 having a seat (even the student's own) does not say it. A 'seated' the
   // kiosk kept without a face for 10 minutes, while 그린램프 has the student inside, is the lounge (or 스퀘어), not the desk.
   const face = await one(`SELECT 1 AS x FROM kiosk_seen WHERE user_id=$1 AND last_at > now() - interval '10 minutes' UNION ALL SELECT 1 FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL UNION ALL SELECT 1 FROM open_sittings WHERE user_id=$1 LIMIT 1`, [userId]).catch(() => null);
-  const atDesk = k?.kind === 'seated' && !(inside && (/^G/i.test(seat.seat) || !face));
+  // 키오스크 사용 off (설정): a 클래스룸 seat inside is the desk, by the seat number alone
+  const kioskOn = (await import('./accounts.js').then(async (a) => a.userSettings(await a.getUser(userId).catch(() => null))?.kioskUse).catch(() => true)) !== false;
+  const atDesk = kioskOn ? k?.kind === 'seated' && !(inside && (/^G/i.test(seat.seat) || !face)) : inside && !/^G/i.test(seat.seat);
   // the seat the kiosk is at: learnt from where 그린램프 has the student while the kiosk sees them
   // each student's own seat, from 그린램프 (the seat they are registered to); else learnt from where 그린램프 has them while
   // the kiosk sees them
@@ -485,7 +487,7 @@ export async function whereNow(/** @type {string} */ userId) {
   else if (inside) place = 'lounge';
   const info = inside ? seatInfo(seat.seat) : null;
   const homeInfo = home ? seatInfo(home) : null;
-  return { place, room: inside ? (info?.room || seat.room) : '', seat: inside ? (info?.label ?? seat.seat) : '', kind: info?.kind ?? '', zone: info?.zone ?? '', home, homeZone: homeInfo?.zone ?? '', homeRoom: homeInfo?.room ?? '', homeKind: homeInfo?.kind ?? '', since: seat?.at ?? null, kiosk: k?.kind ?? null };
+  return { place, room: inside ? (info?.room || seat.room) : '', seat: inside ? (info?.label ?? seat.seat) : '', kind: info?.kind ?? '', zone: info?.zone ?? '', home, homeZone: homeInfo?.zone ?? '', homeRoom: homeInfo?.room ?? '', homeKind: homeInfo?.kind ?? '', since: seat?.at ?? null, kiosk: k?.kind ?? null, kioskOn };
 }
 
 export async function greenlampUsers() {

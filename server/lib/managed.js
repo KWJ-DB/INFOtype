@@ -105,7 +105,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // a visit of a minute or two is the count's own blip, not a stay
     if (b - a < 3 * 60_000) return [];
     // coming back from a step out (within 2 hours) keeps the same seat
-    if (onTime(a) || visits.some((w) => { const l = new Date(w.left_at).getTime(); return l <= a + 60_000 && a - l <= 2 * 3600e3 && l > new Date(w.entered_at).getTime(); } )) return [v];
+    if (settings?.kioskUse === false || onTime(a) || visits.some((w) => { const l = new Date(w.left_at).getTime(); return l <= a + 60_000 && a - l <= 2 * 3600e3 && l > new Date(w.entered_at).getTime(); } )) return [v];
     const f = faces.find((x) => new Date(x.last_at).getTime() + 60_000 > a && new Date(x.started_at).getTime() < b);
     return f ? [{ ...v, entered_at: new Date(Math.max(a, new Date(f.started_at).getTime())) }] : [];
   });
@@ -161,6 +161,9 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const a = new Date(r.at).getTime(), next = seatLooks[i + 1];
     squareIv.push([a, next ? new Date(next.at).getTime() : glNow ? now : Math.min(now, a + 10 * 60_000), String(r.seat)]);
   });
+  // 키오스크 사용 off (설정): no 라운지; the seat number alone says 착석 (a 클래스룸 seat inside 그린램프's count)
+  const kioskOn = settings?.kioskUse !== false;
+  if (!kioskOn) { deskRaw.length = 0; for (const iv of glIv) deskRaw.push([iv[0], iv[1]]); }
   const deskSeen = deskRaw.flatMap(([a, b]) => glIv.map(([c, d]) => [Math.max(a, c), Math.min(b, d)]).filter(([x, y]) => y > x)).sort((a, b) => a[0] - b[0]);
   // the student's own seat when 그린램프 had no look in a period: the fixed seat, the first 클래스룸 seat it ever showed
   const mySeat = String((await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' AND seat !~* '^G' ORDER BY at ASC LIMIT 1`, [userId]).catch(() => null))?.seat ?? '');

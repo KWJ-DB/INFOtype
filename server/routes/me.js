@@ -74,6 +74,7 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     // 키오스크: no face in front of it → the screen goes dark (off when studying on the iPad itself)
     kioskFaceSleep: true,
     kioskHead: false,
+    kioskUse: true,
     ...rest,
   };
 }
@@ -157,6 +158,7 @@ const settingsSchema = z
     subjects: z.array(zText(20).min(1)).max(20),
     kioskFaceSleep: zBool,
     kioskHead: zBool,
+    kioskUse: zBool,
     managed: z.object({
       on: zBool,
       times: z.array(z.tuple([zTime, zTime])).min(1).max(16),
