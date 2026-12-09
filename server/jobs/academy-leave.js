@@ -37,7 +37,11 @@ export async function leavePlan(/** @type {any} */ b, /** @type {any} */ setting
   const { entryRules } = await import('../lib/entry.js');
   const rules = entryRules(settings);
   const go = b.start - lead;
-  const leave = rules.lastExit(go, go - 120);
+  // the latest minute one may go out, told at the start of its break (the 교시's end, :50), not at its last minute
+  let leave = rules.lastExit(go, go - 120);
+  const ends = rules.times.map(([, e]) => e).filter((e) => e <= leave);
+  const breakStart = ends.length ? Math.max(...ends) : null;
+  if (breakStart != null && !rules.times.some(([a]) => a >= breakStart && a < leave)) leave = breakStart;
   return { meal, go, leave, early: go - leave, lead, how, way };
 }
 
