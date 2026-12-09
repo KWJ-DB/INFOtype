@@ -563,6 +563,11 @@ export default function Kiosk() {
   const touchedAt = useRef(Date.now());
   useEffect(() => { const on = () => { touchedAt.current = Date.now(); }; window.addEventListener('pointerdown', on, true); window.addEventListener('keydown', on, true); return () => { window.removeEventListener('pointerdown', on, true); window.removeEventListener('keydown', on, true); }; }, []);
   vocabRef.current = Boolean(vocabOpen);
+  // 단어 학습 open: 착석 held on the server too (whatever the camera sees) until it closes
+  useEffect(() => {
+    if (vocabOpen) void post('/api/kiosk/hold', { on: true }).catch(() => undefined);
+    else if (document.visibilityState === 'visible') void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
+  }, [Boolean(vocabOpen)]); // eslint-disable-line react-hooks/exhaustive-deps
   const touchRef = useRef(Date.now());
   // 단어 학습은 화면을 계속 보고 생각하는 동안 터치가 없어도 착석 상태를 유지한다.
   useEffect(() => {
@@ -828,7 +833,8 @@ export default function Kiosk() {
         }
         if (lostAt) { lostAt = 0; if (keepThrough) { keepThrough = false; void post('/api/kiosk/hold', { on: false }).catch(() => undefined); } }
         // 단어 학습 중: the student is at the iPad tapping answers, so seated, whatever the camera makes of the face
-        if (vocabRef.current && Date.now() - touchedAt.current < 120_000 && (identityVerified || Date.now() - me < 10 * 60_000)) { me = Date.now(); last = Date.now(); publishMeAt(me); }
+        // (any tap within 10 minutes; the face may be bent over the words or out of the camera)
+        if (vocabRef.current && Date.now() - touchedAt.current < 10 * 60_000 && (identityVerified || Date.now() - me < 30 * 60_000)) { me = Date.now(); last = Date.now(); publishMeAt(me); }
         let eyes = -1, jaw = 0, down = 0, pitch: number | null = null;
         const seen = (() => { try { const r = detectFace(face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; down = ((c.find((x) => x.categoryName === 'eyeLookDownLeft')?.score ?? 0) + (c.find((x) => x.categoryName === 'eyeLookDownRight')?.score ?? 0)) / 2; pitch = pitchOf(r.facialTransformationMatrixes?.[0] as { data?: ArrayLike<number> } | undefined); return r.faceLandmarks.length > 0; } catch { return false; } })();
         // 졸음 (lib/drowsy): while studying or in a 교시 at the seat, not while resting; asks again 10 minutes after 괜찮아요
