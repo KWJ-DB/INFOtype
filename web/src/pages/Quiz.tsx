@@ -257,23 +257,80 @@ async function wipe(p: Page): Promise<string> {
   return c.toDataURL('image/jpeg', 0.9);
 }
 
+/**
+ * Only the frame, on white: the writing wiped, then every stroke that stands out from the board or paper around it
+ * (chalk lighter than a dark board, ink darker than paper; compared with a wide local average, so shadows and glare
+ * do not count) drawn black on white; the rest white.
+ */
+async function frame(p: Page): Promise<string> {
+  const wiped = await wipe(p);
+  const img = new Image();
+  img.src = wiped;
+  await img.decode();
+  const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+  const W = Math.round(img.naturalWidth * k), H = Math.round(img.naturalHeight * k);
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0, W, H);
+  const im = g.getImageData(0, 0, W, H), d = im.data;
+  const L = new Float32Array(W * H);
+  let sum = 0;
+  for (let i = 0; i < W * H; i++) { L[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; sum += L[i]; }
+  const dark = sum / (W * H) < 110;
+  // local average by an integral image (a box about 1/25 of the long side)
+  const S = new Float64Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += L[y * W + x]; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + row; } }
+  const R = Math.max(8, Math.round(Math.max(W, H) / 25));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1), y0 = Math.max(0, y - R), y1 = Math.min(H, y + R + 1);
+    const avg = (S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+    const v = L[y * W + x];
+    const ink = dark ? v - avg > 32 : avg - v > 28;
+    const o = (y * W + x) * 4;
+    d[o] = d[o + 1] = d[o + 2] = ink ? 0 : 255;
+  }
+  // specks (camera noise, chalk dust): an ink pixel with fewer than 3 ink neighbours goes white
+  const inkAt = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) inkAt[i] = d[i * 4] === 0 ? 1 : 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x;
+    if (!inkAt[i]) continue;
+    const nb = inkAt[i - 1] + inkAt[i + 1] + inkAt[i - W] + inkAt[i + W] + inkAt[i - W - 1] + inkAt[i - W + 1] + inkAt[i + W - 1] + inkAt[i + W + 1];
+    if (nb < 3) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  return c.toDataURL('image/png');
+}
+
 /** 백지 테스트 on A4 landscape: each photo as it was with the writing wiped, one to a page; the originals after. */
 function printWiped(z: Quiz, withKey: boolean) {
   return openPrint(async () => {
-    const wiped = await Promise.all((z.pages ?? []).map(wipe));
+    const frames = await Promise.all((z.pages ?? []).map(frame));
     const bc = await barcodeSvg(z.code);
-    const page = (src: string, i: number, key: boolean) => `<section class="pg">${i === 0 && !key && bc ? `<div class="bcw">${bc}</div>` : ''}<img src="${src}" alt="">${key ? '<span class="tag">원본</span>' : ''}</section>`;
-    return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(z.title)}</title><style>
+    const n = frames.length;
+    const cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+    const sheet = (srcs: string[], key: boolean) => `<section class="pg">
+      <header><b>${esc(z.title)}</b>${key ? '<span class="tag">원본</span>' : `<span class="who">날짜 <i></i> 이름 <i></i></span>${bc}`}</header>
+      <div class="grid" style="grid-template-columns: repeat(${cols}, 1fr)">${srcs.map((src) => `<div class="cell"><img src="${src}" alt=""></div>`).join('')}</div>
+    </section>`;
+    return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(z.title)}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet"><style>
       @page { size: A4 landscape; margin: 7mm; }
-      * { box-sizing: border-box; } body { margin: 0; }
-      .pg { position: relative; width: 283mm; height: 196mm; display: grid; place-items: center; break-after: page; overflow: hidden; }
+      * { box-sizing: border-box; } body { margin: 0; background: #fff; font-family: 'Noto Sans KR', sans-serif; }
+      .pg { width: 283mm; height: 196mm; display: grid; grid-template-rows: auto 1fr; gap: 2mm; break-after: page; }
       .pg:last-child { break-after: auto; }
-      .pg img { max-width: 100%; max-height: 100%; object-fit: contain; }
-      .bcw { position: absolute; right: 0; bottom: 0; background: #fff; padding: 1mm 2mm; } ${BC_CSS} .bc svg { height: 8mm; } .bc span { font-size: 6.5pt; }
-      .tag { position: absolute; left: 0; top: 0; background: #000; color: #fff; font: 700 9pt sans-serif; padding: .5mm 2.5mm; }
+      header { display: flex; align-items: center; gap: 4mm; border-bottom: 1.5px solid #000; padding-bottom: 1.5mm; }
+      header b { font-weight: 900; font-size: 13pt; flex: 1; }
+      .who { font-size: 9pt; } .who i { display: inline-block; width: 26mm; border-bottom: 1px solid #000; margin: 0 3mm 0 1mm; }
+      ${BC_CSS} .bc svg { height: 7mm; } .bc span { font-size: 6pt; }
+      .tag { background: #000; color: #fff; font-weight: 700; font-size: 9pt; padding: .5mm 3mm; }
+      .grid { display: grid; gap: 3mm; min-height: 0; }
+      .cell { min-height: 0; display: grid; place-items: center; overflow: hidden; }
+      .cell img { max-width: 100%; max-height: 100%; object-fit: contain; }
     </style></head><body>
-      ${wiped.map((w, i) => page(w, i, false)).join('')}
-      ${withKey ? (z.pages ?? []).map((p, i) => page(p.image, i, true)).join('') : ''}
+      ${sheet(frames, false)}
+      ${withKey ? sheet((z.pages ?? []).map((p) => p.image), true) : ''}
       <script>window.onload = () => setTimeout(() => window.print(), 300);</script>
     </body></html>`;
   });
@@ -281,7 +338,7 @@ function printWiped(z: Quiz, withKey: boolean) {
 
 function Wiped({ page }: { page: Page }) {
   const [src, setSrc] = useState('');
-  useEffect(() => { let on = true; void wipe(page).then((x) => { if (on) setSrc(x); }); return () => { on = false; }; }, [page]);
+  useEffect(() => { let on = true; void frame(page).then((x) => { if (on) setSrc(x); }); return () => { on = false; }; }, [page]);
   return src ? <img className="qz-wiped" src={src} alt="글자를 지운 필기" /> : <div className="qz-wiped is-wait" />;
 }
 
