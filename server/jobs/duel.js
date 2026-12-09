@@ -4,13 +4,11 @@ import { many, one } from '../db/pool.js';
 import { logger } from '../lib/logger.js';
 import { notify } from '../lib/push.js';
 import { todayKST } from '../lib/dates.js';
-import { judgeDuel, periodName, unitOf, syncDuelLinks } from '../lib/duel.js';
+import { judgeDuel, periodName, unitOf } from '../lib/duel.js';
 
 export async function duelTick(now = Date.now()) {
   const duels = await many(`SELECT * FROM duels WHERE status='active'`);
   const date = todayKST();
-  // the 그린램프 timetables, every ten minutes
-  if (new Date(now).getUTCMinutes() % 10 === 0) for (const d of duels) await syncDuelLinks(d).catch((err) => logger.warn({ duel: d.id, err: err.message }, 'duel sync failed'));
   for (const d of duels) {
     const out = await judgeDuel(d, date, now).catch((err) => { logger.warn({ duel: d.id, err: err.message }, 'duel judge failed'); return []; });
     for (const r of out) {

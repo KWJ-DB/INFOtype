@@ -388,4 +388,3 @@ html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .p
 .du .du-give { flex-wrap: wrap; }
 .du .du-give > span { font-size: 13px; font-weight: 700; }
 .du .du-give--ask > span { color: var(--ink); }
-.du .du-link .input { flex: 1; }

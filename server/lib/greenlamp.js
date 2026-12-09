@@ -119,30 +119,6 @@ export function parseDuty(/** @type {string} */ html) {
   return times.length ? { times, duty } : null;
 }
 
-/**
- * A 개별 학습 시간표 link (link.millionz.kr/… or greenlamp.kr/…popScheduleView…), read as it is; when it needs a
- * signed-in member, with the given 그린램프 account. The parsed { times, duty } or null.
- */
-export async function fetchDutyLink(/** @type {string} */ url, /** @type {{ id: string, pw: string } | null} */ creds = null) {
-  if (!/^https:\/\/(link\.millionz\.kr|(www\.)?greenlamp\.kr)\//.test(url)) return null;
-  const headers = { 'User-Agent': 'Mozilla/5.0 (INFOtype)', Accept: 'text/html' };
-  const plain = await fetch(url, { headers, redirect: 'follow', signal: AbortSignal.timeout(12_000) }).catch(() => null);
-  const first = plain?.ok ? parseDuty(await plain.text()) : null;
-  if (first || !creds?.id) return first;
-  const jar = new Map();
-  const a = await fetch(`${BASE}/contents/front/user/login.asp`, { headers, redirect: 'manual', signal: AbortSignal.timeout(12_000) }).catch(() => null);
-  if (a) keep(jar, a);
-  const login = await fetch(`${BASE}/contents/front/user/login.asp`, {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Cookie: cookieHeader(jar), Referer: `${BASE}/contents/front/user/login.asp` },
-    body: new URLSearchParams({ act: 'frontLogin', go_url: '', web_id: creds.id, web_pw: creds.pw }), redirect: 'manual', signal: AbortSignal.timeout(12_000),
-  }).catch(() => null);
-  if (!login) return null;
-  keep(jar, login);
-  const r = await fetch(url, { headers: { ...headers, Cookie: cookieHeader(jar) }, redirect: 'follow', signal: AbortSignal.timeout(12_000) }).catch(() => null);
-  return r?.ok ? parseDuty(await r.text()) : null;
-}
-
 const LISTS = /** @type {const} */ ([['square', 'squareUseList.asp?menu=lm0108'], ['watch', 'watchList.asp?menu=lm0103'], ['registration', 'registrationList.asp?menu=lm0102'], ['membership', 'membershipInfo.asp?menu=lm0107']]);
 
 /** Sign in to greenlamp.kr and read the study summary. */
