@@ -13,7 +13,7 @@ import { logger } from '../lib/logger.js';
 const router = Router();
 const CLAUDE_MODEL = process.env.QUIZ_MODEL || 'claude-sonnet-5-5';
 // tried in order: a model that is not there (or refuses the request) hands over to the next
-const GEMINI_MODELS = [...new Set([process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean))];
+const GEMINI_MODELS = [...new Set([process.env.GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'].filter(Boolean))];
 
 const zMake = z.object({
   images: z.array(z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/)).max(8).default([]),
@@ -81,7 +81,7 @@ async function ask(/** @type {string[]} */ images, /** @type {string} */ prompt)
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(String(model))}:generateContent`, {
         method: 'POST',
         headers: { 'x-goog-api-key': gem, 'content-type': 'application/json' },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [...parts.map((p) => ({ inline_data: { mime_type: p.mime, data: p.data } })), { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.6 } }),
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [...parts.map((p) => ({ inline_data: { mime_type: p.mime, data: p.data } })), { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }),
         signal: AbortSignal.timeout(280_000),
       }).catch((e) => { logger.warn({ model, err: e.message }, 'quiz request failed'); return null; });
       if (!r) { last = { status: 0, msg: '연결 실패' }; continue; }
@@ -92,10 +92,11 @@ async function ask(/** @type {string[]} */ images, /** @type {string} */ prompt)
         last = { status: 200, msg: `빈 응답 (${data?.candidates?.[0]?.finishReason ?? data?.promptFeedback?.blockReason ?? '이유 없음'})` };
         continue;
       }
-      last = { status: r.status, msg: String(data?.error?.message ?? '') };
-      logger.warn({ model, status: r.status, err: last.msg }, 'quiz api error');
+      const err = { status: r.status, msg: String(data?.error?.message ?? '') };
+      if (!last || last.status === 404 || last.status === 0) last = err;
+      logger.warn({ model, status: r.status, err: err.msg }, 'quiz api error');
       // a wrong key or the free limit: the next model would say the same
-      if (r.status === 401 || r.status === 403 || r.status === 429 || (r.status === 400 && /API key/i.test(last.msg))) break;
+      if (r.status === 401 || r.status === 403 || r.status === 429 || (r.status === 400 && /API key/i.test(err.msg))) break;
     }
     throw fail(last?.status ?? 0, last?.msg ?? '');
   }
