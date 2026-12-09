@@ -21,8 +21,8 @@ test('시험지: photos → Gemini → a test kept and listed', async () => {
   globalThis.fetch = async (url, opts) => {
     if (String(url).includes('generativelanguage.googleapis.com')) {
       sentBody = JSON.parse(opts.body);
-      if (sentBody.contents[0].parts.at(-1).text.includes('백지 테스트지')) {
-        const sheet = { title: '광합성', subject: '생명과학', blocks: [{ kind: 'heading', level: 1, text: '1. 명반응' }, { kind: 'blank', label: '장소', lines: 1, answer: '틸라코이드' }, { kind: 'table', headers: ['', '명반응', '캘빈'], rows: [['장소', '', '']], answer: [['장소', '틸라코이드', '스트로마']] }] };
+      if (sentBody.contents[0].parts.at(-1).text.includes('백지 테스트를 만들 거야')) {
+        const sheet = { title: '광합성', subject: '생명과학', concepts: ['명반응'], pages: [{ image: 1, boxes: [[100, 100, 150, 400], [300, 120, 340, 500]] }] };
         return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(sheet) }] } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
       }
       const quiz = { title: '광합성 응용', subject: '생명과학', concepts: ['명반응'], questions: [
@@ -63,6 +63,7 @@ test('시험지: photos → Gemini → a test kept and listed', async () => {
   const blank = await made(c, '/api/quiz/blank', { images: [img] });
   assert.equal(blank.status, 200, JSON.stringify(blank.data));
   assert.equal(blank.data.type, 'blank');
-  assert.equal(blank.data.blocks[1].answer, '틸라코이드');
+  assert.equal(blank.data.pages[0].boxes.length, 2);
+  assert.ok(blank.data.pages[0].image.startsWith('data:image/jpeg'), 'the photo itself kept');
   assert.ok((await c.get('/api/quizzes')).data.some((x) => x.type === 'blank'));
 });

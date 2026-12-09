@@ -191,22 +191,38 @@ const zBlank = z.object({
   })).min(1).max(200),
 });
 
+/** 백지 테스트: where every piece of writing sits in each photo, so it alone can be wiped from the photo. */
+const ERASE_PROMPT = (/** @type {number} */ n) => `첨부한 사진 ${n}장은 학생의 개념 필기야 (공책·칠판·화이트보드). 백지 테스트를 만들 거야: 사진은 그대로 두고 글자만 지워서, 학생이 그 자리에 기억으로 다시 써 넣게.
+각 사진에서 글자(손글씨·인쇄 글자·숫자·기호·수식, 한 단어나 한 줄 단위)가 있는 자리를 모두 찾아서 상자로 알려 줘.
+- 선, 테두리, 표의 칸 선, 화살표, 밑줄, 도형, 그림은 상자에 넣지 마 (그대로 남아야 해). 그림 안의 이름표 글자는 넣어.
+- 상자는 글자에 딱 맞게, 글자 하나도 삐져나오지 않게. 줄마다 따로.
+- 좌표는 [ymin, xmin, ymax, xmax], 사진 크기를 0~1000으로 본 정수.
+JSON 하나만 출력해. 설명, 코드 블록 표시 없이:
+{"title":"필기 제목","subject":"과목","concepts":["필기의 핵심 개념", ...],"pages":[{"image":1,"boxes":[[ymin,xmin,ymax,xmax], ...]}, ...]}`;
+const zErase = z.object({
+  title: z.string().max(120), subject: z.string().max(40).optional().default(''),
+  concepts: z.array(z.string().max(200)).max(80).default([]),
+  pages: z.array(z.object({ image: z.number().int().min(1).max(8), boxes: z.array(z.array(z.number().min(0).max(1000)).length(4)).max(2000) })).max(8),
+});
+
 /** @param {{ body: any, session: { userId: string } }} req */
 async function makeBlank(req) {
   const o = z.object({ images: z.array(z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/)).min(1).max(8) }).parse(req.body ?? {});
   const today = await one(`SELECT count(*)::int AS n FROM quizzes WHERE user_id=$1 AND created_at > now() - interval '1 day'`, [req.session.userId]);
   if ((today?.n ?? 0) >= 30) throw badRequest('오늘은 30장까지 만들 수 있어요.');
-  const text = await ask(o.images, BLANK_PROMPT);
+  const text = await ask(o.images, ERASE_PROMPT(o.images.length));
   const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
-  let sheet;
-  try { sheet = zBlank.parse(JSON.parse(json)); } catch (e) { logger.warn({ err: /** @type {Error} */ (e).message }, 'blank parse failed'); throw upstream('백지 테스트지를 읽지 못했어요. 한 번 더 해 주세요.'); }
-  for (const b of sheet.blocks) if (b.svg) b.svg = cleanSvg(b.svg);
-  const body = { type: 'blank', ...sheet, questions: [] };
+  let found;
+  try { found = zErase.parse(JSON.parse(json)); } catch (e) { logger.warn({ err: /** @type {Error} */ (e).message }, 'blank parse failed'); throw upstream('백지 테스트지를 읽지 못했어요. 한 번 더 해 주세요.'); }
+  // the photo itself, as it was, with where its writing is: the page wipes those spots and keeps everything else
+  const pages = o.images.map((image, i) => ({ image, boxes: (found.pages.find((p) => p.image === i + 1)?.boxes ?? []).filter((x) => x[2] > x[0] && x[3] > x[1]) }));
+  const body = { type: 'blank', title: found.title, subject: found.subject, pages, questions: [], concepts: found.concepts };
   const id = uuid();
-  await exec(`INSERT INTO quizzes(id,user_id,title,body,subject) VALUES($1,$2,$3,$4,$5)`, [id, req.session.userId, `백지 · ${sheet.title}`, JSON.stringify(body), sheet.subject || '']);
-  const mins = Math.max(20, Math.min(90, Math.ceil(sheet.blocks.filter((b) => b.kind !== 'heading').length * 2 / 10) * 10));
-  const filed = await fileQuiz(req.session.userId, id, `백지 · ${sheet.title}`, sheet.subject || '', mins).catch((e) => { logger.warn({ err: e.message }, 'blank filing failed'); return null; });
-  return { id, ...body, ...(filed ?? {}), title: `백지 · ${sheet.title}`, created_at: new Date().toISOString() };
+  await exec(`INSERT INTO quizzes(id,user_id,title,body,subject) VALUES($1,$2,$3,$4,$5)`, [id, req.session.userId, `백지 · ${found.title}`, JSON.stringify(body), found.subject || '']);
+  const words = pages.reduce((a, p) => a + p.boxes.length, 0);
+  const mins = Math.max(20, Math.min(90, Math.ceil(words / 4 / 10) * 10));
+  const filed = await fileQuiz(req.session.userId, id, `백지 · ${found.title}`, found.subject || '', mins).catch((e) => { logger.warn({ err: e.message }, 'blank filing failed'); return null; });
+  return { id, ...body, ...(filed ?? {}), title: `백지 · ${found.title}`, created_at: new Date().toISOString() };
 }
 
 /**

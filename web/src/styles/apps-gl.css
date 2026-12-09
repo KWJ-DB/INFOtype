@@ -438,3 +438,6 @@ html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .p
 .qz .qz-blank table { border-collapse: collapse; width: 100%; } .qz .qz-blank th, .qz .qz-blank td { border: 1px solid var(--line); padding: 8px; height: 40px; text-align: left; }
 .qz .qz-blank figure { margin: 0; }
 .qz .qz-fail { margin: 0; color: var(--app-x, #e0473c); font-weight: 700; }
+.qz .qz-pages { display: grid; gap: 12px; }
+.qz .qz-wiped { width: 100%; border-radius: 14px; border: 1px solid var(--line); display: block; }
+.qz .qz-wiped.is-wait { aspect-ratio: 4 / 3; background: var(--surface-2); }

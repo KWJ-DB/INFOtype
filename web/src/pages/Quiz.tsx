@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, FileText, Printer, Trash2 } from 'lucide-react';
@@ -7,7 +7,8 @@ import { useToast } from '../components/ui';
 
 type Q = { type: 'mc' | 'short' | 'essay'; q: string; svg?: string; choices?: string[]; answer: number | string; rubric?: string[]; points?: number; explain: string; concept: string };
 type Block = { kind: 'heading' | 'blank' | 'table' | 'figure'; level?: number; text?: string; label?: string; hint?: string; lines?: number; headers?: string[]; rows?: string[][]; svg?: string; answer?: unknown };
-type Quiz = { id: string; type?: 'blank'; code?: string; title: string; subject: string; concepts: string[]; summary?: string[]; questions: Q[]; blocks?: Block[]; created_at: string };
+type Page = { image: string; boxes: number[][] };
+type Quiz = { id: string; type?: 'blank'; code?: string; pages?: Page[]; title: string; subject: string; concepts: string[]; summary?: string[]; questions: Q[]; blocks?: Block[]; created_at: string };
 type Item = { id: string; title: string; subject: string; n: number; type?: string | null; created_at: string };
 const MARK = ['①', '②', '③', '④', '⑤'];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -227,6 +228,63 @@ function blankHtml(z: Quiz, withKey: boolean, bc: string) {
   return html;
 }
 
+/**
+ * The photo with its writing wiped: each box (from the AI, 0–1000) grown a little and filled with the colour just
+ * around it (the median of its edge), so the paper or board shows through and lines, boxes and drawings stay.
+ */
+async function wipe(p: Page): Promise<string> {
+  const img = new Image();
+  img.src = p.image;
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0);
+  const src = g.getImageData(0, 0, c.width, c.height).data;
+  const W = c.width, H = c.height;
+  const med = (a: number[]) => { a.sort((x, y) => x - y); return a[a.length >> 1] ?? 255; };
+  for (const [y0, x0, y1, x1] of p.boxes) {
+    const padX = Math.max(3, (x1 - x0) * W / 1000 * 0.06), padY = Math.max(3, (y1 - y0) * H / 1000 * 0.12);
+    const ax = Math.max(0, Math.floor(x0 * W / 1000 - padX)), ay = Math.max(0, Math.floor(y0 * H / 1000 - padY));
+    const bx = Math.min(W - 1, Math.ceil(x1 * W / 1000 + padX)), by = Math.min(H - 1, Math.ceil(y1 * H / 1000 + padY));
+    const r: number[] = [], gg: number[] = [], b: number[] = [];
+    const take = (x: number, y: number) => { const i = (y * W + x) * 4; r.push(src[i]); gg.push(src[i + 1]); b.push(src[i + 2]); };
+    for (let x = ax; x <= bx; x += 2) { take(x, Math.max(0, ay - 2)); take(x, Math.min(H - 1, by + 2)); }
+    for (let y = ay; y <= by; y += 2) { take(Math.max(0, ax - 2), y); take(Math.min(W - 1, bx + 2), y); }
+    g.fillStyle = `rgb(${med(r)},${med(gg)},${med(b)})`;
+    g.fillRect(ax, ay, bx - ax + 1, by - ay + 1);
+  }
+  return c.toDataURL('image/jpeg', 0.9);
+}
+
+/** 백지 테스트 on A4 landscape: each photo as it was with the writing wiped, one to a page; the originals after. */
+function printWiped(z: Quiz, withKey: boolean) {
+  return openPrint(async () => {
+    const wiped = await Promise.all((z.pages ?? []).map(wipe));
+    const bc = await barcodeSvg(z.code);
+    const page = (src: string, i: number, key: boolean) => `<section class="pg">${i === 0 && !key && bc ? `<div class="bcw">${bc}</div>` : ''}<img src="${src}" alt="">${key ? '<span class="tag">원본</span>' : ''}</section>`;
+    return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(z.title)}</title><style>
+      @page { size: A4 landscape; margin: 7mm; }
+      * { box-sizing: border-box; } body { margin: 0; }
+      .pg { position: relative; width: 283mm; height: 196mm; display: grid; place-items: center; break-after: page; overflow: hidden; }
+      .pg:last-child { break-after: auto; }
+      .pg img { max-width: 100%; max-height: 100%; object-fit: contain; }
+      .bcw { position: absolute; right: 0; bottom: 0; background: #fff; padding: 1mm 2mm; } ${BC_CSS} .bc svg { height: 8mm; } .bc span { font-size: 6.5pt; }
+      .tag { position: absolute; left: 0; top: 0; background: #000; color: #fff; font: 700 9pt sans-serif; padding: .5mm 2.5mm; }
+    </style></head><body>
+      ${wiped.map((w, i) => page(w, i, false)).join('')}
+      ${withKey ? (z.pages ?? []).map((p, i) => page(p.image, i, true)).join('') : ''}
+      <script>window.onload = () => setTimeout(() => window.print(), 300);</script>
+    </body></html>`;
+  });
+}
+
+function Wiped({ page }: { page: Page }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => { let on = true; void wipe(page).then((x) => { if (on) setSrc(x); }); return () => { on = false; }; }, [page]);
+  return src ? <img className="qz-wiped" src={src} alt="글자를 지운 필기" /> : <div className="qz-wiped is-wait" />;
+}
+
 export default function QuizPage() {
   const { id } = useParams();
   return id ? <QuizView id={id} /> : <QuizMake />;
@@ -310,6 +368,18 @@ function QuizView({ id }: { id: string }) {
   const [key, setKey] = useState(true);
   const z = q.data;
   if (!z) return <div className="page qz"><div className="page-head"><div><h1>시험지</h1></div></div></div>;
+  if (z.type === 'blank' && z.pages?.length) return (
+    <div className="page qz">
+      <div className="page-head"><div><h1>{z.title}</h1></div>
+        <div className="row">
+          <label className="qz-key"><input type="checkbox" checked={key} onChange={(e) => setKey(e.target.checked)} /> 원본</label>
+          <button className="btn btn-primary" onClick={() => { if (!printWiped(z, key)) toast('팝업이 막혀 있어요. 팝업을 허용해 주세요.'); }}><Printer size={18} /> 인쇄</button>
+          <button className="icon-btn" aria-label="지우기" onClick={async () => { await del(`/api/quizzes/${id}`); qc.invalidateQueries({ queryKey: ['quizzes'] }); nav('/quiz'); }}><Trash2 /></button>
+        </div>
+      </div>
+      <div className="qz-pages">{z.pages.map((p, i) => <Wiped key={i} page={p} />)}</div>
+    </div>
+  );
   if (z.type === 'blank') return (
     <div className="page qz">
       <div className="page-head"><div><h1>{z.title}</h1></div>
