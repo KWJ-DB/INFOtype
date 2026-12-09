@@ -335,11 +335,11 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
-    many(`SELECT id,title,due_date,start_time,duration_minutes,completed,priority,category,all_day,material_id,vocab_book_id,material_range,material_page_from,material_page_to
+    many(`SELECT id,title,due_date,start_time,duration_minutes,completed,priority,category,all_day,material_id,vocab_book_id,material_range,material_page_from,material_page_to,completed_at
       FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 AND NOT dropped
     UNION ALL
     SELECT id,title,planned_date AS due_date,start_time::text AS start_time,duration_minutes,(status='completed') AS completed,priority,task_kind AS category,all_day,
-      NULL::uuid AS material_id,NULL::uuid AS vocab_book_id,''::text AS material_range,NULL::integer AS material_page_from,NULL::integer AS material_page_to
+      NULL::uuid AS material_id,NULL::uuid AS vocab_book_id,''::text AS material_range,NULL::integer AS material_page_from,NULL::integer AS material_page_to,completed_at
       FROM task_items_v2 WHERE user_id=$1 AND origin<>'legacy' AND planned_date BETWEEN $2 AND $3 AND status NOT IN ('cancelled','skipped')
     ORDER BY start_time NULLS LAST`, [userId, from, to]),
     opts.external === false ? Promise.resolve([]) : externalEvents(userId, from, addDays(to, 1)),
@@ -577,7 +577,9 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
       // the same task twice at the same time (made twice by two homework rules): shown once (a done one wins)
       const twin = blocks.find((b) => b.kind === 'task' && b.title === tt && b.start === s);
       if (twin) { if (t.completed) twin.completed = true; continue; }
-      blocks.push({ kind: 'task', id: t.id, title: String(t.title).replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)\s*$/, ''), category: t.category, start: s, end: e, completed: t.completed, priority: t.priority, material_id: t.material_id ?? null, vocab_book_id: t.vocab_book_id ?? null, range: t.material_range || (t.material_page_to != null ? (t.material_page_from != null && t.material_page_from !== t.material_page_to ? `${t.material_page_from}–${t.material_page_to}${roundBooks.has(String(t.material_id)) ? '회' : '쪽'}` : `${t.material_page_to}${roundBooks.has(String(t.material_id)) ? '회까지' : '쪽까지'}`) : null) });
+      // done before its time came (ticked off ahead): the kiosk leaves it out
+      const doneEarly = Boolean(t.completed && t.completed_at && new Date(t.completed_at).getTime() < Date.parse(`${date}T00:00:00+09:00`) + s * 60_000);
+      blocks.push({ kind: 'task', id: t.id, title: String(t.title).replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)\s*$/, ''), category: t.category, start: s, end: e, completed: t.completed, doneEarly, priority: t.priority, material_id: t.material_id ?? null, vocab_book_id: t.vocab_book_id ?? null, range: t.material_range || (t.material_page_to != null ? (t.material_page_from != null && t.material_page_from !== t.material_page_to ? `${t.material_page_from}–${t.material_page_to}${roundBooks.has(String(t.material_id)) ? '회' : '쪽'}` : `${t.material_page_to}${roundBooks.has(String(t.material_id)) ? '회까지' : '쪽까지'}`) : null) });
     }
     // 수행평가·시험 due this day show once, from the tab; calendar copies of them are left out.
     const due = deadlines.filter((/** @type {any} */ a) => a.deadline === date);

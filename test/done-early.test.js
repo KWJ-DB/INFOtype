@@ -1,0 +1,20 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { Client, pool, resetDatabase, startServer } from './helpers.js';
+import { todayKST } from '../server/lib/dates.js';
+let server, base;
+before(async () => { await resetDatabase(); ({ server, base } = await startServer()); });
+after(async () => { server.close(); await pool.end(); });
+test('done before its time: doneEarly', async () => {
+  const c = new Client(base); await c.login();
+  const d = todayKST();
+  const a = (await c.post('/api/tasks', { title: '미리 한 일', due_date: d, start_time: '23:30', duration_minutes: 20 })).data;
+  const b = (await c.post('/api/tasks', { title: '지난 일', due_date: d, start_time: '00:10', duration_minutes: 20 })).data;
+  await c.patch(`/api/tasks/${a.id}`, { completed: true });
+  await c.patch(`/api/tasks/${b.id}`, { completed: true });
+  const day = (await c.get(`/api/schedule/week?from=${d}&days=1&external=0`)).data;
+  const blocks = (day.days ?? day)[0].blocks;
+  const ba = blocks.find((x) => x.title === '미리 한 일'), bb = blocks.find((x) => x.title === '지난 일');
+  assert.equal(ba?.doneEarly, true);
+  assert.equal(bb?.doneEarly, false);
+});

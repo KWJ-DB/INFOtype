@@ -199,7 +199,8 @@ export default function Kiosk() {
 
   const nowMin = nowMinutesKST();
   const blocks = useMemo(() => (day.data?.days[0]?.blocks ?? [])
-    .filter((b) => SHOWN.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
+    // a task ticked off before its time came is not shown; one done at or after its time still is
+    .filter((b) => SHOWN.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null && !(b.kind === 'task' && (b as { doneEarly?: boolean }).doneEarly))
     // after midnight, before the day turns: those times belong to tonight
     .map((b) => (b.start! < cut ? { ...b, start: b.start! + 1440, end: b.end! + 1440 } : b))
     .sort((a, b) => (a.start! - b.start!) || (a.kind === 'task' ? -1 : 1)), [day.data]);
