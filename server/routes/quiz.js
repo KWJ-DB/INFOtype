@@ -194,11 +194,11 @@ router.post('/quiz/blank', async (req, res) => {
 
 /**
  * A made test becomes something to do: a 자료함 print with its own barcode (printed on the paper, scanned to start
- * it like any other print) and a 할 일 for today with that print, placed in today's free time.
+ * it like any other print) and a 할 일 with that print, placed in the first free time from now (within two weeks).
  */
 async function fileQuiz(/** @type {string} */ userId, /** @type {string} */ quizId, /** @type {string} */ title, /** @type {string} */ subject, /** @type {number} */ minutes) {
   const { randomMaterialCode } = await import('./materials.js');
-  const { todayKST } = await import('../lib/dates.js');
+  const { todayKST, addDays } = await import('../lib/dates.js');
   let code = '';
   for (let i = 0; i < 30 && !code; i += 1) {
     const c = randomMaterialCode();
@@ -212,7 +212,8 @@ async function fileQuiz(/** @type {string} */ userId, /** @type {string} */ quiz
   const today = todayKST();
   await exec(`INSERT INTO tasks(id,user_id,title,due_date,duration_minutes,category,material_id,material_ids,created_at,updated_at) VALUES($1,$2,$3,$4,$5,'공부',$6,$7,now(),now())`, [taskId, userId, title.slice(0, 200), today, minutes, materialId, [materialId]]);
   const { autoPlaceTasks } = await import('./tasks.js');
-  await autoPlaceTasks(userId, { from: today, to: today, ids: [taskId], fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'quiz task placing failed'));
+  // the first free time from now on (not only today), up to two weeks ahead
+  await autoPlaceTasks(userId, { from: today, to: addDays(today, 13), ids: [taskId], fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'quiz task placing failed'));
   await exec(`UPDATE quizzes SET body = body || jsonb_build_object('code', $2::text, 'material_id', $3::text, 'task_id', $4::text) WHERE id=$1`, [quizId, code, materialId, taskId]);
   return { code, material_id: materialId, task_id: taskId };
 }
