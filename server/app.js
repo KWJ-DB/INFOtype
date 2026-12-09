@@ -39,6 +39,7 @@ import studyRoutes from './routes/study.js';
 import kioskRoutes from './routes/kiosk.js';
 import chatRoutes from './routes/chat.js';
 import duelRoutes from './routes/duel.js';
+import quizRoutes from './routes/quiz.js';
 import testRoutes from './routes/testmode.js';
 import importRoutes from './routes/import.js';
 import lectureRoutes from './routes/lectures.js';
@@ -210,6 +211,7 @@ export function createApp() {
   app.use('/api', kioskRoutes);
   app.use('/api', chatRoutes);
   app.use('/api', duelRoutes);
+  app.use('/api', quizRoutes);
   app.use('/api', testRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 

@@ -9,6 +9,7 @@ import { Languages,
   Route as RouteIcon,
   BarChart3,
   Swords,
+  FileQuestion,
 } from 'lucide-react';
 import { api, get, primePasskey } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -38,6 +39,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/planner', label: '플래너', icon: <NotebookPen /> },
         { to: '/report', label: '리포트', icon: <BarChart3 /> },
         { to: '/duel', label: '경쟁', icon: <Swords /> },
+        { to: '/quiz', label: '시험지 만들기', icon: <FileQuestion /> },
         { to: '/chat', label: '채팅', icon: <MessageCircle /> },
       ],
     },

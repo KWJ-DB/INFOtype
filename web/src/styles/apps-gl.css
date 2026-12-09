@@ -390,3 +390,29 @@ html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .p
 .du .du-give--ask > span { color: var(--ink); }
 /* 의무 교시 from the 그린램프 시간표 */
 .mg .mg-cell.is-duty { box-shadow: inset 0 0 0 3px var(--app-g, #00aa73); }
+
+/* 시험지 만들기 */
+.qz .qz-card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 14px; }
+.qz .qz-pics { display: flex; flex-wrap: wrap; gap: 8px; }
+.qz .qz-pics figure { position: relative; margin: 0; width: 96px; height: 120px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.qz .qz-pics img { width: 100%; height: 100%; object-fit: cover; }
+.qz .qz-pics figure .icon-btn { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; min-height: 0; background: rgba(0, 0, 0, .55); color: #fff; border-radius: 50%; }
+.qz .qz-add { width: 96px; height: 120px; border-radius: 12px; border: 2px dashed var(--line-strong, rgba(127, 127, 127, .4)); background: transparent; color: var(--muted); display: grid; place-content: center; justify-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.qz .qz-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.qz .qz-num { display: grid; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 700; }
+.qz .qz-level { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); justify-self: start; }
+.qz .qz-level button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700; padding: 8px 18px; border-radius: 10px; min-height: 40px; }
+.qz .qz-level button.is-on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.qz .qz-go { min-height: 48px; font-size: 16px; }
+.qz .qz-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.qz .qz-list a { display: grid; gap: 2px; padding: 12px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); text-decoration: none; color: var(--ink); }
+.qz .qz-list span { font-size: 13px; color: var(--muted); }
+.qz .qz-key { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; font-size: 14px; }
+.qz .qz-concepts { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+.qz .qz-qs { margin: 0; padding-left: 22px; display: grid; gap: 14px; }
+.qz .qz-qs > li { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+.qz .qz-qs > li > p { margin: 0 0 8px; white-space: pre-wrap; line-height: 1.6; }
+.qz .qz-ch { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 3px; }
+.qz .qz-ch span { margin-right: 6px; }
+.qz details summary { cursor: pointer; color: var(--muted); font-weight: 700; font-size: 14px; }
+.qz details p { white-space: pre-wrap; margin: 6px 0 0; }

@@ -50,6 +50,7 @@ const Schedule = lazyPage(() => import('./pages/Schedule'));
 const MockExams = lazyPage(() => import('./pages/MockExams'));
 const ReportPage = lazyPage(() => import('./components/Report'));
 const Duel = lazyPage(() => import('./pages/Duel'));
+const QuizPage = lazyPage(() => import('./pages/Quiz'));
 const DuelJoin = lazyPage(() => import('./pages/Duel').then((m) => ({ default: m.DuelJoin })));
 const Assessments = lazyPage(() => import('./pages/Assessments'));
 const AssessmentDetail = lazyPage(() => import('./pages/AssessmentDetail'));
@@ -326,6 +327,8 @@ export function App() {
             <Route path="/planner" element={<Planner />} />
             <Route path="/report" element={<ReportPage />} />
             <Route path="/duel" element={<Duel />} />
+            <Route path="/quiz" element={<QuizPage />} />
+            <Route path="/quiz/:id" element={<QuizPage />} />
             <Route path="/duel/join/:token" element={<DuelJoin />} />
             <Route path="/planning-v2" element={<PlanningV2 />} />
             <Route path="/chat" element={<ChatPage />} />
