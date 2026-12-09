@@ -6,7 +6,7 @@ import { useSession } from '../lib/session';
 import { pushOn, studentPush } from '../lib/push';
 import { SwitchRow, useAction, useToast } from '../components/ui';
 
-type Managed = { on: boolean; times: [string, string][]; days: Record<string, number[]> };
+type Managed = { on: boolean; times: [string, string][]; days: Record<string, number[]>; duty?: Record<string, number[]>; dutyUrl?: string };
 const WD = [1, 2, 3, 4, 5, 6, 0];
 const WD_NAME = ['일', '월', '화', '수', '목', '금', '토'];
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -18,6 +18,9 @@ export function ManagedTimetable() {
   const [m, setM] = useState<Managed>(settings.managed as Managed);
   useEffect(() => { setM(settings.managed as Managed); }, [settings.managed]);
   const has = (wd: number, n: number) => (m.days[String(wd)] ?? []).includes(n);
+  const isDuty = (wd: number, n: number) => (m.duty?.[String(wd)] ?? []).includes(n);
+  const [link, setLink] = useState((settings.managed as Managed).dutyUrl ?? '');
+  useEffect(() => { setLink((settings.managed as Managed).dutyUrl ?? ''); }, [(settings.managed as Managed).dutyUrl]);
   const flip = (wd: number, n: number) => setM((x) => {
     const cur = x.days[String(wd)] ?? [];
     return { ...x, days: { ...x.days, [String(wd)]: cur.includes(n) ? cur.filter((y) => y !== n) : [...cur, n].sort((a, b) => a - b) } };
@@ -34,6 +37,10 @@ export function ManagedTimetable() {
       </div>
       <div className="panel-body stack">
         <SwitchRow checked={m.on} onChange={(v) => { const next = { ...m, on: v }; setM(next); void save(next); }}>할 일은 체크한 시간에만 넣기</SwitchRow>
+        <form className="row" onSubmit={(e) => { e.preventDefault(); void save({ ...m, dutyUrl: link.trim() }); }}>
+          <input className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="그린램프 시간표 링크" inputMode="url" aria-label="그린램프 시간표 링크" />
+          <button className="btn btn-sm" disabled={link.trim() === (settings.managed as Managed).dutyUrl?.trim() || (!link.trim() && !(settings.managed as Managed).dutyUrl)}>{link.trim() ? '연결' : '해제'}</button>
+        </form>
         <div className="mg-wrap" aria-disabled={!m.on}>
           <table className="mg">
             <thead><tr><th scope="col" /><th scope="col" className="mg-time" />{WD.map((wd) => <th key={wd} scope="col" className={wd === 0 ? 'is-sun' : wd === 6 ? 'is-sat' : ''}>{WD_NAME[wd]}</th>)}</tr></thead>
@@ -44,7 +51,7 @@ export function ManagedTimetable() {
                   <td className="mg-time">{s}<small>{e}</small></td>
                   {WD.map((wd) => (
                     <td key={wd}>
-                      <button type="button" className={`mg-cell${has(wd, i + 1) ? ' is-on' : ''}`} aria-pressed={has(wd, i + 1)} aria-label={`${WD_NAME[wd]} ${i + 1 - zero}교시`} onClick={() => flip(wd, i + 1)} />
+                      <button type="button" className={`mg-cell${has(wd, i + 1) ? ' is-on' : ''}${isDuty(wd, i + 1) ? ' is-duty' : ''}`} aria-pressed={has(wd, i + 1)} aria-label={`${WD_NAME[wd]} ${i + 1 - zero}교시`} onClick={() => flip(wd, i + 1)} />
                     </td>
                   ))}
                 </tr>

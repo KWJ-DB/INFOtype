@@ -119,6 +119,30 @@ export function parseDuty(/** @type {string} */ html) {
   return times.length ? { times, duty } : null;
 }
 
+/**
+ * A 개별 학습 시간표 link (link.millionz.kr/… or greenlamp.kr/…popScheduleView…), read as it is; when it needs a
+ * signed-in member, with the given 그린램프 account. The parsed { times, duty } or null.
+ */
+export async function fetchDutyLink(/** @type {string} */ url, /** @type {{ id: string, pw: string } | null} */ creds = null) {
+  if (!/^https:\/\/(link\.millionz\.kr|(www\.)?greenlamp\.kr)\//.test(url)) return null;
+  const headers = { 'User-Agent': 'Mozilla/5.0 (INFOtype)', Accept: 'text/html' };
+  const plain = await fetch(url, { headers, redirect: 'follow', signal: AbortSignal.timeout(12_000) }).catch(() => null);
+  const first = plain?.ok ? parseDuty(await plain.text()) : null;
+  if (first || !creds?.id) return first;
+  const jar = new Map();
+  const a = await fetch(`${BASE}/contents/front/user/login.asp`, { headers, redirect: 'manual', signal: AbortSignal.timeout(12_000) }).catch(() => null);
+  if (a) keep(jar, a);
+  const login = await fetch(`${BASE}/contents/front/user/login.asp`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Cookie: cookieHeader(jar), Referer: `${BASE}/contents/front/user/login.asp` },
+    body: new URLSearchParams({ act: 'frontLogin', go_url: '', web_id: creds.id, web_pw: creds.pw }), redirect: 'manual', signal: AbortSignal.timeout(12_000),
+  }).catch(() => null);
+  if (!login) return null;
+  keep(jar, login);
+  const r = await fetch(url, { headers: { ...headers, Cookie: cookieHeader(jar) }, redirect: 'follow', signal: AbortSignal.timeout(12_000) }).catch(() => null);
+  return r?.ok ? parseDuty(await r.text()) : null;
+}
+
 const LISTS = /** @type {const} */ ([['square', 'squareUseList.asp?menu=lm0108'], ['watch', 'watchList.asp?menu=lm0103'], ['registration', 'registrationList.asp?menu=lm0102'], ['membership', 'membershipInfo.asp?menu=lm0107']]);
 
 /** Sign in to greenlamp.kr and read the study summary. */
@@ -273,11 +297,7 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   // 의무 교시 from the 개별 학습 시간표: kept in the settings for 의무/자율 (tasks still go into every 교시)
   const dutyRow = info.lists?.duty?.[0]?.[0];
   if (dutyRow && settings.managed) {
-    try {
-      const d = JSON.parse(dutyRow);
-      const same = JSON.stringify(d.times) === JSON.stringify(settings.managed.times);
-      if (same && JSON.stringify(d.duty) !== JSON.stringify(settings.managed.duty)) await saveSettings(userId, { ...settings, managed: { ...settings.managed, duty: d.duty } });
-    } catch (e) { logger.warn({ userId, err: /** @type {Error} */ (e).message }, 'greenlamp duty failed'); }
+    try { await applyDuty(userId, JSON.parse(dutyRow)); } catch (e) { logger.warn({ userId, err: /** @type {Error} */ (e).message }, 'greenlamp duty failed'); }
   }
   await noteSeat(userId, saved.seat ?? null, info.seat).catch((e) => logger.warn({ userId, err: e.message }, 'greenlamp seat failed'));
   const outToldAt = await outNotice(userId, saved).catch(() => null);
@@ -495,3 +515,31 @@ export async function greenlampUsers() {
 }
 
 
+
+/**
+ * 의무 교시 from a 개별 학습 시간표 into the settings: the duty marks, and the clock times too when the table's differ
+ * (the 독서실's table is the source). True when something changed.
+ */
+export async function applyDuty(/** @type {string} */ userId, /** @type {{ times: [string, string][], duty: Record<string, number[]> }} */ d) {
+  const { getUser, userSettings, saveSettings } = await import('./accounts.js');
+  const settings = userSettings(await getUser(userId));
+  if (!settings.managed || !d?.times?.length) return false;
+  const sameTimes = JSON.stringify(d.times) === JSON.stringify(settings.managed.times);
+  if (sameTimes && JSON.stringify(d.duty) === JSON.stringify(settings.managed.duty)) return false;
+  await saveSettings(userId, { ...settings, managed: { ...settings.managed, times: sameTimes ? settings.managed.times : d.times.slice(0, 16), duty: d.duty } });
+  return true;
+}
+
+/** Every user with a 시간표 link in the settings: read it (as is, or with their 그린램프 account) and apply it. */
+export async function syncDutyLinks() {
+  const rows = await many(`SELECT id FROM users WHERE settings_json::jsonb->'managed'->>'dutyUrl' LIKE 'https://%'`).catch(() => []);
+  const { getUser, userSettings, getIntegration } = await import('./accounts.js');
+  for (const r of rows) {
+    const st = userSettings(await getUser(r.id).catch(() => null));
+    const url = String(st?.managed?.dutyUrl ?? '');
+    if (!url) continue;
+    const creds = await getIntegration(r.id, 'greenlamp').catch(() => null);
+    const d = await fetchDutyLink(url, creds?.id ? { id: creds.id, pw: creds.pw } : null).catch(() => null);
+    if (d) await applyDuty(r.id, d).catch((e) => logger.warn({ userId: r.id, err: e.message }, 'duty link apply failed'));
+  }
+}

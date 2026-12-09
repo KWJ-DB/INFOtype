@@ -164,7 +164,7 @@ const settingsSchema = z
       times: z.array(z.tuple([zTime, zTime])).min(1).max(16),
       days: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.array(zInt(1, 16)).max(16)),
       duty: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.array(zInt(1, 16)).max(16)).optional(),
-      dutyUrl: z.string().trim().max(300).regex(/^$|^https:\/\/(link\.millionz\.kr|greenlamp\.kr)\//).optional(),
+      dutyUrl: z.string().trim().max(300).regex(/^$|^https:\/\/(link\.millionz\.kr|(www\.)?greenlamp\.kr)\//, '그린램프 시간표 링크를 넣어 주세요.').optional(),
     }),
     entryExceptions: z.array(z.tuple([zTime, zTime])).max(6),
     greenlampSeat: z.string().trim().max(12).regex(/^$|^[A-Za-z][A-Za-z0-9.\- ]{0,11}$/),
@@ -187,6 +187,17 @@ router.patch('/settings', async (req, res) => {
     if (merged.dayResetHour < needed) next.dayResetHour = Math.min(6, needed);
   }
   await saveSettings(req.session.userId, next);
+  // a new 그린램프 시간표 link: read it now (then every ten minutes)
+  const url = String(/** @type {any} */ (next).managed?.dutyUrl ?? '');
+  if (url && url !== String(/** @type {any} */ (userSettings(user))?.managed?.dutyUrl ?? '')) {
+    const { fetchDutyLink, applyDuty } = await import('../lib/greenlamp.js');
+    const { getIntegration } = await import('../lib/accounts.js');
+    const creds = await getIntegration(req.session.userId, 'greenlamp').catch(() => null);
+    const d = await fetchDutyLink(url, creds?.id ? { id: creds.id, pw: creds.pw } : null).catch(() => null);
+    if (d && await applyDuty(req.session.userId, d).catch(() => false)) {
+      return res.json({ ok: true, settings: withDefaults(userSettings(await getUser(req.session.userId))), duty: true });
+    }
+  }
   res.json({ ok: true, settings: withDefaults(next) });
 });
 
