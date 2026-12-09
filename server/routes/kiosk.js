@@ -87,7 +87,8 @@ export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) 
   const end = new Date(from); end.setUTCMinutes(0, 0, 0); end.setUTCHours(end.getUTCHours() + 1);
   return from.getUTCMinutes() >= 50 && to <= end;
 }
-export function awayKind(/** @type {number} */ durationMs) { return durationMs <= 15 * 60 * 1000 ? 'away' : durationMs >= 2 * 60 * 60 * 1000 ? 'left' : 'outing'; }
+/** away up to 15 minutes is 자리 비움; longer is 퇴실 (no 외출 any more) */
+export function awayKind(/** @type {number} */ durationMs) { return durationMs <= 15 * 60 * 1000 ? 'away' : 'left'; }
 export function isAutomaticBreak(/** @type {number} */ durationMs, /** @type {Date} */ awayAt, /** @type {Date} */ backAt) {
   return inBreak(awayAt, backAt);
 }
@@ -396,7 +397,7 @@ export function loungeIfNotAtDesk(/** @type {any} */ current, /** @type {any} */
 /** Today's seat log, for the parents' page. */
 export async function seatLog(/** @type {string} */ userId, /** @type {number} */ dayStart, /** @type {number} */ dayEnd) {
   const rows = await many(`SELECT id, kind, at, reason, detail FROM kiosk_seat WHERE user_id=$1 AND at >= $2 AND at < $3`, [userId, new Date(dayStart), new Date(dayEnd)]);
-  // leaving 독서실 by 그린램프's own count (퇴실, or 외출 when back within 2 hours) is part of the log too, so the
+  // leaving 독서실 by 그린램프's own count (퇴실) is part of the log too, so the
   // parents see it even when the kiosk did not notice
   const visits0 = await many(`SELECT entered_at, left_at FROM cafe_visits WHERE user_id=$1 AND left_at >= $2 AND left_at < $3`, [userId, new Date(dayStart), new Date(dayEnd)]).catch(() => []);
   // 좌석 이동 (no 퇴실): the visit 그린램프 ended at the move is not a 퇴실
@@ -419,11 +420,11 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   // Sort first so an away marker can see the exact next Green Lamp exit event.
   out.sort((a, b) => a.t - b.t);
   // A Green Lamp exit always means 퇴실, regardless of how briefly the kiosk had marked away.
-  // Otherwise: up to 15 minutes is 자리비움; under two hours is 외출; two hours or more is 퇴실.
+  // Otherwise: up to 15 minutes is 자리비움; longer is 퇴실.
   for (let i = 0; i < out.length; i++) {
     const r = out[i];
     if (r.kind !== 'away') continue;
-    if (r.reason === '퇴실') { r.kind = 'left'; r.reason = '2시간 이상 자리 비움'; continue; }
+    if (r.reason === '퇴실') { r.kind = 'left'; r.reason = '자리 비움 15분 넘음'; continue; }
     const next = out.slice(i + 1).find((x) => x.t > r.t);
     const until = next ? next.t : Date.now();
     const duration = Math.max(0, until - r.t);
@@ -431,9 +432,8 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
       r.kind = 'left'; r.reason = '그린램프 퇴실'; continue;
     }
     r.kind = awayKind(duration);
-    if (r.kind === 'left') r.reason = r.reason || '2시간 이상 자리 비움';
-    else if (r.kind === 'away') r.detail = r.reason || (next ? `${Math.round(duration / 60_000)}분 자리비움` : '자리비움 중');
-    else r.detail = r.reason || (next ? `${Math.max(1, Math.round(duration / 60_000))}분` : '외출 중');
+    if (r.kind === 'left') r.reason = r.reason || '자리 비움 15분 넘음';
+    else r.detail = r.reason || (next ? `${Math.round(duration / 60_000)}분 자리비움` : '자리비움 중');
   }
   // 자리 비움 and 퇴실 (or 외출, 학원) at the same time: the 퇴실 is what happened (the seat emptied because of it)
   const gone = out.filter((r) => r.kind === 'left' || r.kind === 'outing' || r.kind === 'academy').map((r) => r.t);
@@ -466,12 +466,12 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   const academies = (busy.days?.[0]?.blocks ?? []).filter((/** @type {any} */ b) => b.kind !== 'task' && b.start != null && !b.cancelled && (b.category === '학원' || /학원|특강|클리닉/.test(String(b.title || ''))));
   const minOf = (/** @type {number} */ t) => { const k = new Date(t + 9 * 3600e3); return k.getUTCHours() * 60 + k.getUTCMinutes(); };
   for (const r of deduped) {
-    const inside = (r.kind === 'away' || (r.kind === 'outing' && r.reason !== '그린램프 퇴실')) ? seatAt(r.t + 60_000) : '';
+    const inside = (['away', 'outing', 'left'].includes(r.kind) && r.reason !== '그린램프 퇴실') ? seatAt(r.t + 60_000) : '';
     if (inside && !['스퀘어', '라운지', '다른 좌석 이용'].includes(r.reason)) {
       // still inside by 그린램프 (however long): not 외출
       const s = inside; r.kind = 'away';
       { const g = /^G/i.test(s); r.reason = g ? '스퀘어' : home && s.replace(/\s/g, '').toUpperCase() !== home.replace(/\s/g, '').toUpperCase() ? '다른 좌석 이용' : '라운지'; r.detail = g ? `스퀘어 ${s}` : r.reason === '라운지' ? '라운지' : s; }
-    } else if (r.kind === 'left' || r.kind === 'outing') {
+    } else if ((r.kind === 'left' || r.kind === 'outing') && !inside) {
       const m = minOf(r.t);
       const a = academies.find((/** @type {any} */ b) => (b.start >= m && b.start - m <= 45) || (b.start <= m && (b.end ?? b.start) > m));
       if (a) { r.kind = 'academy'; r.detail = `학원 · ${String(a.title)}`; }
@@ -500,9 +500,11 @@ export async function currentSeat(/** @type {string} */ userId) {
   if (latest?.kind === 'away') {
     const duration = Math.max(0, Date.now() - kioskAt);
     const kind = awayKind(duration);
-    return kind === 'left'
-      ? { ...latest, kind, reason: latest.reason || '2시간 이상 자리 비움', at: hm(new Date(kioskAt)) }
-      : { ...latest, kind, detail: latest.reason || '외출 중', at: hm(new Date(kioskAt)) };
+    if (kind === 'away') return { ...latest, at: hm(new Date(kioskAt)) };
+    // past 15 minutes: 퇴실, unless 그린램프 still has them inside (라운지·스퀘어, said by the caller)
+    const { glSeatNow } = await import('../lib/greenlamp.js');
+    if (await glSeatNow(userId).catch(() => false)) return { ...latest, at: hm(new Date(kioskAt)) };
+    return { ...latest, kind, reason: latest.reason || '자리 비움 15분 넘음', at: hm(new Date(kioskAt)) };
   }
   return latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
 }

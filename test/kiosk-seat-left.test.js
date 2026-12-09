@@ -38,10 +38,11 @@ test('15분 이내 복귀 또는 :50부터 다음 정각까지 복귀는 자동 
   assert.equal(isAutomaticBreak(30 * 60_000, t('13:52'), t('14:00')), true);
 });
 
-test('자리 비움은 2시간 미만이면 외출, 2시간부터 퇴실로 분류', async () => {
+test('자리 비움은 15분까지, 그보다 길면 퇴실 (외출 없음)', async () => {
   const { awayKind } = await import('../server/routes/kiosk.js');
-  assert.equal(awayKind(1), 'outing');
-  assert.equal(awayKind(119 * 60_000 + 59_000), 'outing');
+  assert.equal(awayKind(1), 'away');
+  assert.equal(awayKind(15 * 60_000), 'away');
+  assert.equal(awayKind(15 * 60_000 + 1), 'left');
   assert.equal(awayKind(2 * 60 * 60_000), 'left');
   assert.equal(awayKind(3 * 60 * 60_000), 'left');
 });

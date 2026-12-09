@@ -216,8 +216,8 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   const moves = {};
   // what happened before the day's first 교시 (the night before, past midnight) is not this day's
   const firstAt = times.length ? Math.max(dayStart, at(date, minutesOf(times[0][0])) - 30 * 60_000) : dayStart;
-  // 독서실 lets the student step out (외출: 15 minutes, or up to 2 hours) and keeps the seat: going out and coming back
-  // within 2 hours is 외출 → 복귀; otherwise 퇴실 and the next 입실. 퇴실/외출 come only from 그린램프's own count;
+  // back within 15 minutes is one stay (nothing written); longer is 퇴실 and the next 입실 (no 외출 any more).
+  // 퇴실 comes only from 그린램프's own count;
   // 입실 is the first sign of being there (그린램프 or the kiosk seeing the face).
   // a 좌석 이동 ends 그린램프's visit too: not a 퇴실
   const { seatMoves, isMoveEnd } = await import('./greenlamp.js');
@@ -238,8 +238,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
       if (b >= firstAt && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'out', at: hmOf(b) });
       continue;
     }
-    outings.set(b, back);
-    if (b >= firstAt && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'outing', at: hmOf(b), minutes: Math.round((back - b) / 60_000) });
+    if (b >= firstAt && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'out', at: hmOf(b) });
   }
   const backs = new Set(outings.values());
   for (const st of stays) {

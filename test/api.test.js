@@ -3320,7 +3320,7 @@ test('관리형 교시: a 퇴실 inside a period is not counted (the door is shu
   const p5 = day.find((p) => p.n === 5), p6 = day.find((p) => p.n === 6);
   assert.equal(p5.status, 'done');
   assert.equal(p5.left, undefined);
-  assert.ok(p5.moves.some((m) => m.kind === 'outing' && m.at === '13:20'));
+  assert.ok(p5.moves.some((m) => m.kind === 'out' && m.at === '13:20'));
   assert.equal(day.find((p) => p.n === 7).status, 'done');
   assert.equal(p6.status, 'missed');
   assert.equal(p6.came, '14:12');
