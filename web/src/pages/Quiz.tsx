@@ -22,48 +22,86 @@ async function shrink(file: File): Promise<string> {
   return c.toDataURL('image/jpeg', 0.82);
 }
 
-/** The test as its own A4 document (questions, then the answer key on a new page), opened to print. */
+/** How many choices share a line, as on the exam papers: short ones five across, longer ones in two or one column. */
+const perRow = (cs: string[]) => { const m = Math.max(...cs.map((c) => c.length)); return m <= 7 ? 5 : m <= 16 ? 3 : m <= 30 ? 2 : 1; };
+
+/**
+ * The test as its own A4 document laid out like the 평가원 모의고사 papers: the 교시 box, the subject in large type,
+ * 성명·수험번호 boxes, a thick rule, two columns split by a line, bold numbers, [N점] at the end, choices across a line,
+ * 명조 type, the page number at the foot; the answer key on its own pages.
+ */
 function printQuiz(z: Quiz, withKey: boolean) {
   const n = (i: number) => i + 1;
-  const body = z.questions.map((q, i) => `
+  const stem = (q: Q) => q.q.split(/\n\s*<보기>\s*\n/);
+  const body = z.questions.map((q, i) => {
+    const [top, bogi] = stem(q);
+    const cs = q.choices ?? [];
+    return `
     <section class="q ${q.type}">
-      <p class="qt"><b>${n(i)}.</b> ${para(q.q.split(/\n\s*<보기>\s*\n/)[0])}${q.points ? ` <span class="pt">[${q.points}점]</span>` : ''}${q.type === 'essay' ? ' <span class="pt">서술형</span>' : ''}</p>
-      ${/\n\s*<보기>\s*\n/.test(q.q) ? `<div class="bogi"><i>보기</i>${para(q.q.split(/\n\s*<보기>\s*\n/)[1] ?? '')}</div>` : ''}
-      ${q.type === 'mc' ? `<ol class="ch">${(q.choices ?? []).map((c, k) => `<li><span>${MARK[k]}</span> ${para(c)}</li>`).join('')}</ol>` : ''}
-      ${q.type === 'short' ? '<div class="ans">답: ____________________________</div>' : ''}
+      <p class="qt"><b class="no">${n(i)}.</b> ${para(top)}${q.points && q.points >= 3 && q.type !== 'essay' ? ` <span class="pt">[${q.points}점]</span>` : ''}${q.type === 'essay' ? ` <span class="pt">[서술형 ${q.points ?? ''}점]</span>` : ''}</p>
+      ${bogi ? `<div class="bogi"><i>&lt;보 기&gt;</i>${para(bogi)}</div>` : ''}
+      ${q.type === 'mc' ? `<ol class="ch r${perRow(cs)}">${cs.map((c, k) => `<li><span>${MARK[k]}</span> ${para(c)}</li>`).join('')}</ol>` : ''}
+      ${q.type === 'short' ? '<div class="ans">답 : <span></span></div>' : ''}
       ${q.type === 'essay' ? '<div class="box"></div>' : ''}
-    </section>`).join('');
+    </section>`;
+  }).join('');
   const key = z.questions.map((q, i) => `
     <section class="k">
-      <p><b>${n(i)}.</b> ${q.type === 'mc' ? MARK[Number(q.answer) - 1] ?? esc(String(q.answer)) : para(String(q.answer))}${q.concept ? ` <span class="c">${esc(q.concept)}</span>` : ''}</p>
+      <p><b>${n(i)}.</b> <b class="a">${q.type === 'mc' ? MARK[Number(q.answer) - 1] ?? esc(String(q.answer)) : para(String(q.answer))}</b>${q.concept ? ` <span class="c">${esc(q.concept)}</span>` : ''}</p>
       ${q.rubric?.length ? `<ul class="rb">${q.rubric.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       <p class="ex">${para(q.explain)}</p>
     </section>`).join('');
-  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(z.title)}</title><style>
-    @page { size: A4 portrait; margin: 14mm 13mm; }
+  // 빠른 정답: ten to a row
+  const rows = Array.from({ length: Math.ceil(z.questions.length / 10) }, (_, r) => z.questions.slice(r * 10, r * 10 + 10).map((q, k) => ({ q, i: r * 10 + k })));
+  const grid = `<table class="fast">${rows.map((row) => `<tr>${row.map(({ i }) => `<th>${n(i)}</th>`).join('')}${'<th></th>'.repeat(10 - row.length)}</tr><tr>${row.map(({ q }) => `<td>${q.type === 'mc' ? MARK[Number(q.answer) - 1] ?? '' : q.type === 'short' ? '단답' : '서술'}</td>`).join('')}${'<td></td>'.repeat(10 - row.length)}</tr>`).join('')}</table>`;
+  const total = z.questions.reduce((a, q) => a + (q.points ?? 0), 0);
+  const year = new Date().getFullYear() + 1;
+  // the 교시 the subject sits in on the real papers
+  const sj = z.subject || z.title;
+  const gyo = /국어|문학|독서|언어/.test(sj) ? 1 : /수학|미적|확률|기하/.test(sj) ? 2 : /영어/.test(sj) ? 3 : /한국사/.test(sj) ? 4 : /과학|물리|화학|생명|지구|사회|지리|역사|윤리|정치|경제|문화/.test(sj) ? 4 : 0;
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(z.title)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    @page { size: A4 portrait; margin: 13mm 12mm 16mm; @bottom-center { content: counter(page); font: 10pt 'Nanum Myeongjo', serif; } }
     * { box-sizing: border-box; }
-    body { font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: #111; font-size: 10.5pt; line-height: 1.6; margin: 0; }
-    header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 12px; }
-    h1 { font-size: 16pt; margin: 0; } .sub { font-size: 10pt; color: #444; }
-    .who { font-size: 10pt; white-space: nowrap; } .who span { display: inline-block; width: 70px; border-bottom: 1px solid #111; margin: 0 10px 0 4px; }
-    .qs { column-count: 2; column-gap: 9mm; column-rule: 1px solid #bbb; }
-    .q { break-inside: avoid; margin: 0 0 14px; }
-    .q.essay { column-span: all; }
-    .qt { margin: 0 0 6px; } .pt { font-size: 9pt; color: #555; }
-    .ch { list-style: none; margin: 0; padding: 0 0 0 14px; } .ch li { margin: 1px 0; } .ch span { margin-right: 2px; }
-    .ans { margin: 8px 0 0 14px; }
-    .box { border: 1px solid #888; height: 46mm; margin: 6px 0 0 14px; border-radius: 3px; }
-    .key { break-before: page; } .key h2 { font-size: 13pt; border-bottom: 2px solid #111; padding-bottom: 4px; }
-    .keys { column-count: 2; column-gap: 9mm; } .k { break-inside: avoid; margin: 0 0 9px; font-size: 9.5pt; }
-    .bogi { display: block; border: 1px solid #555; padding: 12px 10px 6px; margin: 8px 0 4px; position: relative; } .bogi i { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: #fff; padding: 0 6px; font-style: normal; font-size: 9pt; }
-    .sum { columns: 2; column-gap: 9mm; padding-left: 16px; font-size: 9.5pt; } .sum li { break-inside: avoid; margin-bottom: 3px; }
-    .k p { margin: 0; } .c { font-size: 8.5pt; color: #555; } .ex { color: #333; } .rb { margin: 2px 0; padding-left: 16px; }
+    body { font-family: 'Nanum Myeongjo', 'AppleMyungjo', 'Batang', serif; color: #000; font-size: 10.5pt; line-height: 1.75; margin: 0; word-break: keep-all; }
+    .head { text-align: center; }
+    .head .yr { font-family: 'Noto Sans KR', sans-serif; font-weight: 700; font-size: 11pt; letter-spacing: .02em; }
+    .head .row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 6px 0 4px; }
+    .gyo { justify-self: start; border: 2px solid #000; border-radius: 20px; padding: 3px 16px; font-family: 'Noto Sans KR', sans-serif; font-weight: 700; font-size: 11pt; }
+    .subj { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; font-size: 30pt; letter-spacing: .12em; line-height: 1.2; }
+    .who { justify-self: end; font-family: 'Noto Sans KR', sans-serif; font-size: 9.5pt; display: grid; gap: 3px; }
+    .who div { display: flex; align-items: center; gap: 6px; } .who span { display: inline-block; border: 1px solid #000; height: 22px; width: 96px; }
+    .who .num { display: inline-flex; } .who .num span { width: 15px; border-left: 0; } .who .num span:first-child { border-left: 1px solid #000; }
+    .rule { border: 0; border-top: 3px solid #000; border-bottom: 1px solid #000; height: 5px; margin: 6px 0 12px; }
+    .qs { column-count: 2; column-gap: 9mm; column-rule: 1px solid #000; column-fill: auto; }
+    .q { break-inside: avoid; margin: 0 0 20px; }
+    .q.essay { break-inside: avoid; }
+    .qt { margin: 0 0 6px; text-align: justify; } .no { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; margin-right: 2px; } .pt { font-weight: 700; }
+    .bogi { border: 1px solid #000; padding: 14px 12px 8px; margin: 10px 2px 8px; position: relative; } .bogi i { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: #fff; padding: 0 8px; font-style: normal; letter-spacing: .3em; }
+    .ch { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; display: grid; gap: 2px 6px; } .ch.r5 { grid-template-columns: repeat(5, auto); justify-content: space-between; } .ch.r5 li { white-space: nowrap; } .ch.r3 { grid-template-columns: repeat(3, 1fr); } .ch.r2 { grid-template-columns: repeat(2, 1fr); } .ch.r1 { grid-template-columns: 1fr; }
+    .ch span { font-family: 'Noto Sans KR', sans-serif; }
+    .ans { margin: 8px 0 0 4px; } .ans span { display: inline-block; width: 70%; border-bottom: 1px solid #000; }
+    .box { border: 1px solid #000; height: 52mm; margin: 6px 0 0 4px; }
+    .end { text-align: center; font-family: 'Noto Sans KR', sans-serif; font-weight: 700; margin-top: 8px; column-span: all; }
+    .key { break-before: page; } .key h2 { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; font-size: 15pt; text-align: center; margin: 0 0 6px; }
+    .fast { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 9.5pt; text-align: center; } .fast th, .fast td { border: 1px solid #000; padding: 2px 0; } .fast th { background: #eee; font-family: 'Noto Sans KR', sans-serif; }
+    .keys { column-count: 2; column-gap: 9mm; column-rule: 1px solid #000; } .k { break-inside: avoid; margin: 0 0 10px; font-size: 9.5pt; line-height: 1.6; }
+    .k p { margin: 0; } .a { font-family: 'Noto Sans KR', sans-serif; } .c { font-size: 8.5pt; color: #444; } .rb { margin: 2px 0; padding-left: 16px; }
+    .sumh { margin-top: 14px !important; } .sum { columns: 2; column-gap: 9mm; padding-left: 16px; font-size: 9.5pt; } .sum li { break-inside: avoid; margin-bottom: 3px; }
   </style></head><body>
-    <header><div><h1>${esc(z.title)}</h1><div class="sub">${esc(z.subject || '')}${z.subject ? ' · ' : ''}${z.questions.length}문항 · ${z.questions.reduce((a, q) => a + (q.points ?? 0), 0) || ''}${z.questions.some((q) => q.points) ? '점' : ''}</div></div>
-      <div class="who">이름<span></span>점수<span></span></div></header>
-    <div class="qs">${body}</div>
-    ${withKey ? `<div class="key"><h2>정답 및 해설</h2><div class="keys">${key}</div>${z.summary?.length ? `<h2>암기 정리</h2><ul class="sum">${z.summary.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-    <script>window.onload = () => setTimeout(() => window.print(), 300);</script>
+    <div class="head">
+      <div class="yr">${year}학년도 개념 응용 모의고사 문제지</div>
+      <div class="row">
+        <div class="gyo">${gyo ? `제 ${gyo} 교시` : '모의고사'}</div>
+        <div class="subj">${esc(z.subject || z.title)}</div>
+        <div class="who"><div>성명 <span></span></div><div>수험 번호 <span class="num"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></div></div>
+      </div>
+    </div>
+    <hr class="rule">
+    <div class="qs">${body}<p class="end">* 확인 사항: 답안지의 해당란에 필요한 내용을 정확히 기입(표기)했는지 확인하시오.</p></div>
+    ${withKey ? `<div class="key"><h2>정답 및 해설</h2><p style="text-align:center;margin:0 0 8px">${esc(z.title)}${total ? ` · ${total}점 만점` : ''}</p>${grid}<div class="keys">${key}</div>${z.summary?.length ? `<h2 class="sumh">암기 정리</h2><ul class="sum">${z.summary.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+    <script>document.fonts && document.fonts.ready.then(() => setTimeout(() => window.print(), 200)); if (!document.fonts) window.onload = () => setTimeout(() => window.print(), 400);</script>
   </body></html>`;
   const w = window.open('', '_blank');
   if (!w) return false;
