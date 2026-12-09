@@ -17,19 +17,20 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 const zMake = z.object({
   images: z.array(z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/)).max(8).default([]),
   subject: z.string().trim().max(30).default(''),
-  mc: z.number().int().min(0).max(30).default(10),
-  short: z.number().int().min(0).max(20).default(5),
-  essay: z.number().int().min(0).max(10).default(2),
-  level: z.enum(['basic', 'normal', 'hard']).default('normal'),
+  // left out: the model decides (by how much the notes hold)
+  mc: z.number().int().min(0).max(30).optional(),
+  short: z.number().int().min(0).max(20).optional(),
+  essay: z.number().int().min(0).max(10).optional(),
+  level: z.enum(['basic', 'normal', 'hard']).optional(),
 });
 
-const PROMPT = (/** @type {z.infer<typeof zMake>} */ o, /** @type {string[]} */ past = []) => `너는 한국 고등학교 전국연합학력평가·수능 출제 위원이야. 첨부한 사진은 학생이 직접 쓴 개념 필기야.
+const PROMPT = (/** @type {z.infer<typeof zMake>} */ o, /** @type {string[]} */ past = [], /** @type {Record<string, string[]>} */ others = {}) => `너는 한국 고등학교 전국연합학력평가·수능 출제 위원이야. 첨부한 사진은 학생이 직접 쓴 개념 필기야.
 목표: 이 시험지를 풀고 해설까지 보면 필기의 개념을 빠짐없이 완벽하게 외우게 되는 것.
-${o.images.length ? '' : '이번에는 새 필기 사진이 없어. 아래 누적 개념만으로 복습 시험지를 만들어.\n'}${past.length ? `이 과목에서 지금까지 배운 누적 개념 (예전 필기):\n${past.map((x) => `- ${x}`).join('\n')}\n${o.images.length ? '문제의 약 70%는 새 필기에서, 약 30%는 누적 개념에서 내서 예전 것도 계속 복습되게 해. 새 필기와 누적 개념을 엮은 문제도 좋아.' : '누적 개념이 고르게 나오게 해.'}\n` : ''}
+${o.images.length ? '' : '이번에는 새 필기 사진이 없어. 아래 누적 개념만으로 복습 시험지를 만들어.\n'}${Object.keys(others).length ? `지금까지 만든 과목과 그 누적 개념이야. 이번 필기가 이 중 한 과목이면 subject에 그 이름을 그대로 쓰고, 문제의 약 30%는 그 과목의 누적 개념에서 내:\n${Object.entries(others).map(([k, v]) => `[${k}] ${v.join(' / ')}`).join('\n')}\n` : ''}${past.length ? `이 과목에서 지금까지 배운 누적 개념 (예전 필기):\n${past.map((x) => `- ${x}`).join('\n')}\n${o.images.length ? '문제의 약 70%는 새 필기에서, 약 30%는 누적 개념에서 내서 예전 것도 계속 복습되게 해. 새 필기와 누적 개념을 엮은 문제도 좋아.' : '누적 개념이 고르게 나오게 해.'}\n` : ''}
 1. 필기에서 개념·용어·정의·공식·조건·예외·비교 포인트를 하나도 빠뜨리지 말고 모두 읽어 내. 글씨가 흐려 확실하지 않은 내용은 쓰지 마.
 2. 읽어 낸 개념이 전부 최소 한 문제 이상에 나오게 해. 핵심 개념은 다른 각도(정의 / 적용 / 비교 / 반례)로 두 번 이상 나오게 해.
 3. 모의고사 형식으로 내: "다음 중 옳은 것은?", "옳지 않은 것은?", <보기>의 ㄱ·ㄴ·ㄷ 중 옳은 것만을 고른 합답형, 자료·상황 제시형. 단순 암기 확인보다 개념을 새 상황에 적용해야 풀리게.
-4. 문제 수: 객관식 5지선다 ${o.mc}개, 단답·빈칸 ${o.short}개, 서술형 ${o.essay}개. 난이도: ${o.level === 'basic' ? '기본' : o.level === 'hard' ? '상 (고난도 3점 포함)' : '중'}.${o.subject ? ` 과목: ${o.subject}.` : ''} 각 문항에 배점(2 또는 3, 서술형은 4~6)을 붙여.
+4. ${o.mc == null ? '문제 수와 난이도는 필기 분량과 개념 수에 맞게 네가 정해: 모든 개념을 다 다룰 만큼, 보통 15~25문항, 객관식 5지선다 위주에 단답·빈칸 몇 개, 서술형 1~3개, 난이도는 중~상 (고난도 3점 몇 개 포함).' : `문제 수: 객관식 5지선다 ${o.mc}개, 단답·빈칸 ${o.short ?? 0}개, 서술형 ${o.essay ?? 0}개. 난이도: ${o.level === 'basic' ? '기본' : o.level === 'hard' ? '상 (고난도 3점 포함)' : '중'}.`}${o.subject ? ` 과목: ${o.subject}.` : ' 과목은 필기를 보고 정해 (예: 생명과학 I, 통합사회, 수학 I).'} 각 문항에 배점(2 또는 3, 서술형은 4~6)을 붙여.
 5. 객관식은 정답이 정확히 하나, 오답 선지는 학생이 헷갈리는 오개념으로. 정답 번호가 고르게 퍼지게.
 6. 해설은 왜 맞는지, 오답 선지가 왜 틀렸는지, 그리고 외워야 할 핵심 한 줄을 적어. 서술형은 채점 요소를 적어.
 7. 마지막에 summary로 필기 개념을 시험 직전 암기용 한 줄 정리로 빠짐없이 적어.
@@ -117,12 +118,19 @@ async function pastOf(/** @type {string} */ userId, /** @type {string} */ subjec
 
 router.post('/quiz', async (req, res) => {
   const o = zMake.parse(req.body ?? {});
-  if (o.mc + o.short + o.essay === 0) throw badRequest('문제 수를 정해 주세요.');
+  if (o.mc != null && o.mc + (o.short ?? 0) + (o.essay ?? 0) === 0) throw badRequest('문제 수를 정해 주세요.');
   const past = await pastOf(req.session.userId, o.subject);
+  // no subject given: every subject so far with a few of its points, so the model can file the notes and add up
+  /** @type {Record<string, string[]>} */
+  const others = {};
+  if (!o.subject) {
+    const subs = await many(`SELECT subject FROM quizzes WHERE user_id=$1 AND subject <> '' GROUP BY subject ORDER BY max(created_at) DESC LIMIT 8`, [req.session.userId]);
+    for (const r of subs) others[r.subject] = (await pastOf(req.session.userId, r.subject)).slice(0, 40);
+  }
   if (!o.images.length && !past.length) throw badRequest(o.subject ? `${o.subject}은(는) 아직 쌓인 필기가 없어요. 필기 사진을 올려 주세요.` : '필기 사진을 올려 주세요.');
   const today = await one(`SELECT count(*)::int AS n FROM quizzes WHERE user_id=$1 AND created_at > now() - interval '1 day'`, [req.session.userId]);
   if ((today?.n ?? 0) >= 30) throw badRequest('오늘은 시험지를 30장까지 만들 수 있어요.');
-  const text = await ask(o.images, PROMPT(o, past));
+  const text = await ask(o.images, PROMPT(o, past, others));
   const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
   let quiz;
   try { quiz = zQuiz.parse(JSON.parse(json)); } catch (e) { logger.warn({ err: /** @type {Error} */ (e).message }, 'quiz parse failed'); throw upstream('시험지를 읽지 못했어요. 한 번 더 만들어 주세요.'); }
@@ -136,8 +144,51 @@ router.post('/quiz', async (req, res) => {
   res.json({ id, ...quiz, created_at: new Date().toISOString() });
 });
 
+/**
+ * 백지 테스트: the notes' own outline (headings, boxes, tables, figures, numbered points) with every piece of content
+ * taken out, to write back from memory; the content itself kept as the key.
+ */
+const BLANK_PROMPT = `첨부한 사진은 학생의 개념 필기야. 백지 테스트지를 만들어: 필기의 구조와 테두리(제목, 소제목, 번호, 상자, 표, 그림, 화살표 흐름)는 그대로 두고 내용은 모두 비워서, 학생이 기억만으로 채우게.
+규칙:
+1. 필기의 순서와 계층을 그대로 따라. 소제목과 번호·기호(1. ① - ▶)는 남기고, 그 아래 내용은 빈칸으로.
+2. 빈칸 하나하나에 "lines"(쓸 줄 수)를 실제 내용 분량에 맞게 정해. 내용이 몇 개 항목인지(예: 특징 3가지)는 "hint"로 짧게 알려 줘도 돼. 정답이 되는 낱말은 hint에 절대 쓰지 마.
+3. 표는 머리글(행·열 제목)만 남기고 칸은 비워. 그림·도식은 선과 화살표만 남기고 글자(이름표)는 지운 SVG로 그려 (viewBox 0 0 400 260, 검정 선, 이름표 자리는 작은 빈 네모).
+4. 각 빈칸의 원래 내용은 "answer"에 적어서 채점용으로 써. 흐린 글씨는 추측하지 마.
+JSON 하나만 출력해. 설명 문장, 코드 블록 표시 없이:
+{"title":"제목","subject":"과목","blocks":[
+ {"kind":"heading","level":1,"text":"단원·소제목"},
+ {"kind":"blank","label":"번호나 항목 이름 (예: 1. 정의)","hint":"3가지","lines":2,"answer":"원래 내용"},
+ {"kind":"table","headers":["","열1","열2"],"rows":[["행1","",""]],"answer":[["행1","내용","내용"]]},
+ {"kind":"figure","svg":"<svg …>…</svg>","label":"그림 제목","answer":"이름표 내용"}]}`;
+
+const zBlank = z.object({
+  title: z.string().max(120), subject: z.string().max(40).optional().default(''),
+  blocks: z.array(z.object({
+    kind: z.enum(['heading', 'blank', 'table', 'figure']),
+    level: z.number().int().min(1).max(3).optional(), text: z.string().max(300).optional(),
+    label: z.string().max(300).optional(), hint: z.string().max(100).optional(), lines: z.number().int().min(1).max(20).optional(),
+    headers: z.array(z.string().max(100)).max(10).optional(), rows: z.array(z.array(z.string().max(200)).max(10)).max(30).optional(),
+    svg: z.string().max(30000).optional(), answer: z.any().optional(),
+  })).min(1).max(200),
+});
+
+router.post('/quiz/blank', async (req, res) => {
+  const o = z.object({ images: z.array(z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/)).min(1).max(8) }).parse(req.body ?? {});
+  const today = await one(`SELECT count(*)::int AS n FROM quizzes WHERE user_id=$1 AND created_at > now() - interval '1 day'`, [req.session.userId]);
+  if ((today?.n ?? 0) >= 30) throw badRequest('오늘은 30장까지 만들 수 있어요.');
+  const text = await ask(o.images, BLANK_PROMPT);
+  const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+  let sheet;
+  try { sheet = zBlank.parse(JSON.parse(json)); } catch (e) { logger.warn({ err: /** @type {Error} */ (e).message }, 'blank parse failed'); throw upstream('백지 테스트지를 읽지 못했어요. 한 번 더 해 주세요.'); }
+  for (const b of sheet.blocks) if (b.svg) b.svg = cleanSvg(b.svg);
+  const body = { type: 'blank', ...sheet, questions: [] };
+  const id = uuid();
+  await exec(`INSERT INTO quizzes(id,user_id,title,body,subject) VALUES($1,$2,$3,$4,$5)`, [id, req.session.userId, `백지 · ${sheet.title}`, JSON.stringify(body), sheet.subject || '']);
+  res.json({ id, ...body, title: `백지 · ${sheet.title}`, created_at: new Date().toISOString() });
+});
+
 router.get('/quizzes', async (req, res) => {
-  res.json(await many(`SELECT id, title, subject, jsonb_array_length(body->'questions') AS n, created_at FROM quizzes WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [req.session.userId]));
+  res.json(await many(`SELECT id, title, subject, CASE WHEN body->>'type' = 'blank' THEN 0 ELSE jsonb_array_length(body->'questions') END AS n, body->>'type' AS type, created_at FROM quizzes WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [req.session.userId]));
 });
 router.get('/quizzes/:id', async (req, res) => {
   const q = await one(`SELECT id, body, created_at FROM quizzes WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.userId]);

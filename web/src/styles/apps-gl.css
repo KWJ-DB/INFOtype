@@ -425,3 +425,15 @@ html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .p
 .qz .qz-group h2 span { font-size: 13px; color: var(--muted); font-weight: 600; }
 .qz .qz-fig { background: #fff; border-radius: 10px; padding: 8px; margin: 0 0 8px; text-align: center; }
 .qz .qz-fig svg { max-width: 100%; height: auto; max-height: 280px; }
+.qz .qz-drop { border: 2px dashed var(--line-strong, rgba(127, 127, 127, .4)); background: transparent; border-radius: 18px; min-height: 160px; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--ink); font: inherit; font-size: 17px; cursor: pointer; }
+.qz .qz-wait { display: grid; gap: 12px; justify-items: center; padding: 12px 0; }
+.qz .qz-wait b { font-size: 16px; animation: qz-pulse 1.4s ease-in-out infinite; }
+@keyframes qz-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .qz .qz-wait b { animation: none; } }
+.qz .qz-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.qz .qz-blank { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: grid; gap: 10px; }
+.qz .qz-blank h3 { margin: 8px 0 0; font-size: 18px; } .qz .qz-blank h3.lv2 { font-size: 16px; } .qz .qz-blank h3.lv3 { font-size: 15px; }
+.qz .qz-bl span { color: var(--muted); font-size: 13px; }
+.qz .qz-ln { margin-top: 4px; border-left: 2px solid var(--ink); background: repeating-linear-gradient(to bottom, transparent 0, transparent 27px, var(--line) 27px, var(--line) 28px); }
+.qz .qz-blank table { border-collapse: collapse; width: 100%; } .qz .qz-blank th, .qz .qz-blank td { border: 1px solid var(--line); padding: 8px; height: 40px; text-align: left; }
+.qz .qz-blank figure { margin: 0; }

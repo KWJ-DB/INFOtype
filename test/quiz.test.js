@@ -14,6 +14,10 @@ test('시험지: photos → Gemini → a test kept and listed', async () => {
   globalThis.fetch = async (url, opts) => {
     if (String(url).includes('generativelanguage.googleapis.com')) {
       sentBody = JSON.parse(opts.body);
+      if (sentBody.contents[0].parts.at(-1).text.includes('백지 테스트지')) {
+        const sheet = { title: '광합성', subject: '생명과학', blocks: [{ kind: 'heading', level: 1, text: '1. 명반응' }, { kind: 'blank', label: '장소', lines: 1, answer: '틸라코이드' }, { kind: 'table', headers: ['', '명반응', '캘빈'], rows: [['장소', '', '']], answer: [['장소', '틸라코이드', '스트로마']] }] };
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(sheet) }] } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
       const quiz = { title: '광합성 응용', subject: '생명과학', concepts: ['명반응'], questions: [
         { type: 'essay', q: '설명하라', svg: '<svg><script>x</script></svg>', answer: '답', rubric: ['요소'], explain: '해설', concept: '명반응' },
         { type: 'mc', q: '그림은 엽록체이다. 옳은 것은?', svg: '<svg viewBox="0 0 400 260" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="20" fill="none" stroke="#000"/></svg>', choices: ['a', 'b', 'c', 'd', 'e'], answer: 2, explain: '해설', concept: '명반응' },
@@ -36,4 +40,14 @@ test('시험지: photos → Gemini → a test kept and listed', async () => {
   const again = await c.post('/api/quiz', { images: [], subject: '생명과학', mc: 1, short: 0, essay: 0 });
   assert.equal(again.status, 200);
   assert.match(sentBody.contents[0].parts.at(-1).text, /누적 개념[\s\S]*명반응/);
+  // notes alone, nothing else chosen: the model decides how many and how hard
+  const auto = await c.post('/api/quiz', { images: [img] });
+  assert.equal(auto.status, 200);
+  assert.match(sentBody.contents[0].parts.at(-1).text, /네가 정해/);
+  // 백지 테스트: the outline kept, the content as the key
+  const blank = await c.post('/api/quiz/blank', { images: [img] });
+  assert.equal(blank.status, 200, JSON.stringify(blank.data));
+  assert.equal(blank.data.type, 'blank');
+  assert.equal(blank.data.blocks[1].answer, '틸라코이드');
+  assert.ok((await c.get('/api/quizzes')).data.some((x) => x.type === 'blank'));
 });
