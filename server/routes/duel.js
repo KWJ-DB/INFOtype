@@ -58,12 +58,12 @@ router.post('/duel/join', async (req, res) => {
   const d = await one(`SELECT * FROM duels WHERE invite_token=$1`, [token]);
   if (!d || d.status === 'ended') throw notFound('초대가 끝났거나 없는 링크예요.');
   if (d.a_user === me) throw badRequest('내가 만든 초대예요. 친구에게 보내 주세요.');
-  if (d.status === 'active' && d.b_user !== me) throw badRequest('이미 다른 친구와 시작한 겨루기예요.');
+  if (d.status === 'active' && d.b_user !== me) throw badRequest('이미 다른 친구와 시작한 맞짱이에요.');
   const mine = await duelOf(me);
-  if (mine && mine.id !== d.id) throw badRequest('이미 하고 있는 겨루기가 있어요.');
+  if (mine && mine.id !== d.id) throw badRequest('이미 하고 있는 맞짱이 있어요.');
   if (d.status === 'pending') {
     await exec(`UPDATE duels SET b_user=$2, status='active', started_at=now() WHERE id=$1`, [d.id, me]);
-    await tell(d.a_user, { title: '겨루기 시작', body: `${await nameOf(me)}님이 초대를 받았어요. 시간표와 지정석을 정하세요.` });
+    await tell(d.a_user, { title: '맞짱 성립', body: `${await nameOf(me)}님이 초대를 받았어요. 시간표와 지정석을 정하세요.` });
   }
   res.json(await view(me));
 });
@@ -81,10 +81,10 @@ router.put('/duel/plan', async (req, res) => {
   await exec(`UPDATE duel_plans SET status='cancelled' WHERE duel_id=$1 AND user_id=$2 AND status='pending'`, [d.id, me]);
   if (!has) {
     await exec(`INSERT INTO duel_plans(id,duel_id,user_id,grid,seat,status,valid_from) VALUES($1,$2,$3,$4,$5,'active',now())`, [uuid(), d.id, me, JSON.stringify(grid), seat]);
-    await tell(other(d, me), { title: '겨루기 시간표', body: `${await nameOf(me)}님이 시간표를 정했어요 · ${seat}` });
+    await tell(other(d, me), { title: '맞짱 시간표', body: `${await nameOf(me)}님이 시간표를 정했어요 · ${seat}` });
   } else {
     await exec(`INSERT INTO duel_plans(id,duel_id,user_id,grid,seat,status) VALUES($1,$2,$3,$4,$5,'pending')`, [uuid(), d.id, me, JSON.stringify(grid), seat]);
-    await tell(other(d, me), { title: '겨루기 시간표 변경 요청', body: `${await nameOf(me)}님이 시간표를 바꾸려고 해요. 동의해야 바뀌어요.` });
+    await tell(other(d, me), { title: '맞짱 시간표 변경 요청', body: `${await nameOf(me)}님이 시간표를 바꾸려고 해요. 동의해야 바뀌어요.` });
   }
   res.json(await view(me));
 });
@@ -119,7 +119,7 @@ router.post('/duel/bought', async (req, res) => {
   const owed = Number((await one(`SELECT count(*)::int AS c FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND result='missed' AND paid_at IS NULL`, [d.id, me]))?.c ?? 0);
   if (count > owed) throw badRequest(`갚을 게 ${owed}${unitOf(d.bet)}이에요.`);
   await exec(`UPDATE duels SET pay_pending=$2, pay_by=$3 WHERE id=$1`, [d.id, count, me]);
-  await tell(other(d, me), { title: `${d.bet} ${count}${unitOf(d.bet)} 샀대요`, body: `${await nameOf(me)}님이 샀다고 했어요. 받았으면 확인을 눌러 주세요.` });
+  await tell(other(d, me), { title: `${await nameOf(me)}: ${d.bet} ${count}${unitOf(d.bet)} 샀다`, body: '받았으면 확인 눌러 주세요' });
   res.json(await view(me));
 });
 router.post('/duel/bought/:answer', async (req, res) => {
@@ -146,10 +146,10 @@ router.post('/duel/end', async (req, res) => {
   if (!d) throw notFound();
   if (d.status === 'pending' || (d.end_by && d.end_by !== me)) {
     await exec(`UPDATE duels SET status='ended', ended_at=now() WHERE id=$1`, [d.id]);
-    if (d.status === 'active') await tell(other(d, me), { title: '겨루기 끝', body: '둘 다 동의해서 겨루기를 끝냈어요.' });
+    if (d.status === 'active') await tell(other(d, me), { title: '맞짱 끝', body: '둘 다 동의해서 맞짱을 끝냈어요.' });
   } else if (!d.end_by) {
     await exec(`UPDATE duels SET end_by=$2 WHERE id=$1`, [d.id, me]);
-    await tell(other(d, me), { title: '겨루기 끝내기 요청', body: `${await nameOf(me)}님이 겨루기를 끝내려고 해요. 동의해야 끝나요.` });
+    await tell(other(d, me), { title: '맞짱 끝내기 요청', body: `${await nameOf(me)}님이 맞짱을 끝내려고 해요. 동의해야 끝나요.` });
   }
   res.json(await view(me));
 });
@@ -190,7 +190,7 @@ router.post('/duel/bet', async (req, res) => {
   const me = req.session.userId;
   const bet = z.object({ bet: z.string().trim().min(1).max(30) }).parse(req.body ?? {}).bet;
   const d = await duelOf(me);
-  if (!d || d.status !== 'active') throw badRequest('겨루기가 시작된 뒤에 바꿀 수 있어요.');
+  if (!d || d.status !== 'active') throw badRequest('맞짱이 시작된 뒤에 바꿀 수 있어요.');
   if (bet === d.bet) throw badRequest('지금 내기와 같아요.');
   await exec(`UPDATE duels SET bet_pending=$2, bet_by=$3 WHERE id=$1`, [d.id, bet, me]);
   await tell(other(d, me), { title: '내기 변경 요청', body: `${await nameOf(me)}님이 내기를 ${d.bet}에서 ${bet}(으)로 바꾸려고 해요. 동의해야 바뀌어요.` });

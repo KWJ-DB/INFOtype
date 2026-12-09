@@ -16,11 +16,12 @@ export async function duelTick(now = Date.now()) {
       const name = String((await one('SELECT display_name FROM users WHERE id=$1', [r.userId]))?.display_name || '친구');
       const owed = Number((await one(`SELECT count(*)::int AS c FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND result='missed' AND paid_at IS NULL`, [d.id, r.userId]))?.c ?? 0);
       const bet = d.bet || '몬스터', u = unitOf(bet);
+      const name0 = String((await one('SELECT display_name FROM users WHERE id=$1', [friend]))?.display_name || '친구');
       if (r.result === 'missed') {
-        await notify(r.userId, 'student', { title: `겨루기 ${periodName(r.n)} 부재 · ${bet} +1`, body: `지정석에 없었어요. 갚을 ${bet} ${owed}${u}`, tag: `duel-${d.id}-${r.n}`, url: '/duel' }).catch(() => undefined);
-        await notify(friend, 'student', { title: `${name} ${periodName(r.n)} 부재 · ${bet} +1`, body: `받을 ${bet} ${owed}${u}`, tag: `duel-${d.id}-${r.n}-f`, url: '/duel' }).catch(() => undefined);
+        await notify(r.userId, 'student', { title: `${bet} +1 · ${periodName(r.n)} 자리 비움`, body: `빚 ${owed}${u} · ${name0}한테 갚아야 해요`, tag: `duel-${d.id}-${r.n}`, url: '/duel' }).catch(() => undefined);
+        await notify(friend, 'student', { title: `${name} ${periodName(r.n)} 땡땡이 · ${bet} +1`, body: `받을 ${bet} ${owed}${u}`, tag: `duel-${d.id}-${r.n}-f`, url: '/duel' }).catch(() => undefined);
       } else {
-        await notify(r.userId, 'student', { title: `겨루기 ${periodName(r.n)} 착석`, body: owed ? `갚을 ${bet} ${owed}${u}` : `갚을 ${bet} 없음`, tag: `duel-${d.id}-${r.n}`, url: '/duel' }).catch(() => undefined);
+        await notify(r.userId, 'student', { title: `${periodName(r.n)} 사수`, body: owed ? `빚 ${owed}${u} 남음` : '빚 없음', tag: `duel-${d.id}-${r.n}`, url: '/duel' }).catch(() => undefined);
       }
     }
   }

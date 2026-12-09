@@ -117,9 +117,20 @@ export async function noticeStarts(/** @type {string} */ userId, now = Date.now(
 export async function rollOver(/** @type {string} */ userId) {
   const settings = userSettings(await getUser(userId));
   const today = todayKST(Number(settings.dayResetHour ?? 4));
-  const left = await many(`SELECT id, title, due_date::text AS due_date, start_time, duration_minutes, vocab_book_id FROM tasks
+  const reset = Number(settings.dayResetHour ?? 4);
+  const dayStart = Date.parse(`${today}T00:00:00+09:00`) + reset * 3600e3;
+  const all = await many(`SELECT id, title, due_date::text AS due_date, start_time, duration_minutes, vocab_book_id, created_at FROM tasks
     WHERE user_id=$1 AND NOT completed AND NOT dropped AND due_date < $2::date AND due_date >= $2::date - 14
       AND title NOT LIKE '% 숙제 없음' ORDER BY due_date, start_time NULLS LAST`, [userId, today]);
+  // added today with an earlier date (homework entered after its class): not left undone that day, just today's
+  const fresh = all.filter((t) => new Date(t.created_at).getTime() >= dayStart && !t.vocab_book_id);
+  if (fresh.length) {
+    const ids = fresh.map((t) => t.id);
+    await exec(`UPDATE tasks SET due_date=$2, start_time=NULL, notified_at=NULL, updated_at=now() WHERE id = ANY($1::uuid[])`, [ids, today]);
+    const { autoPlaceTasks } = await import('../routes/tasks.js');
+    await autoPlaceTasks(userId, { from: today, to: today, ids, fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'placing new past-dated tasks failed'));
+  }
+  const left = all.filter((t) => !fresh.includes(t));
   if (!left.length) return 0;
   /** @type {string[]} */
   const moved = [];

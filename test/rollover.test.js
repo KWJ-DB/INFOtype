@@ -1,0 +1,24 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { Client, pool, resetDatabase, startServer } from './helpers.js';
+import { rollOver } from '../server/lib/watch.js';
+import { sent } from '../server/lib/push.js';
+import { todayKST, addDays } from '../server/lib/dates.js';
+let server, base;
+before(async () => { await resetDatabase(); ({ server, base } = await startServer()); });
+after(async () => { server.close(); await pool.end(); });
+test('homework added today for an earlier date is not 못 끝낸', async () => {
+  const c = new Client(base); const id = await c.login();
+  const y = addDays(todayKST(), -1);
+  const t = await c.post('/api/tasks', { title: '손샘 숙제', due_date: y, duration_minutes: 30 });
+  const old = await c.post('/api/tasks', { title: '어제 할 일', due_date: y, duration_minutes: 30 });
+  await pool.query(`UPDATE tasks SET created_at = now() - interval '2 days' WHERE id=$1`, [old.data.id ?? old.data.task?.id]);
+  sent.length = 0;
+  const n = await rollOver(id);
+  assert.equal(n, 1);
+  const r = await pool.query(`SELECT due_date::text AS d FROM tasks WHERE title='손샘 숙제'`);
+  assert.equal(r.rows[0].d, todayKST());
+  const checks = await pool.query(`SELECT title FROM task_checks WHERE result='missed'`);
+  assert.deepEqual(checks.rows.map((x) => x.title), ['어제 할 일']);
+  assert.ok(!sent.some((s) => s.body.includes('손샘')));
+});
