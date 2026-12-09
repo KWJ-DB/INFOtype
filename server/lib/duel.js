@@ -81,11 +81,11 @@ export async function liveOf(/** @type {any} */ d, /** @type {string} */ userId,
   const date = k.toISOString().slice(0, 10), min = k.getUTCHours() * 60 + k.getUTCMinutes(), wd = k.getUTCDay();
   const i = PERIODS.findIndex(([s, e]) => min >= s && min < e);
   const plan = await planAt(d.id, userId, now);
-  const { glSeatNow } = await import('./greenlamp.js');
-  // glSeatNow says whether 그린램프 has a seat for them now; the seat itself is its latest look
-  const has = await glSeatNow(userId).catch(() => false);
-  const last = has ? await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null) : null;
-  const seat = last ? seatLabel(String(last.seat)) : '';
+  // where 그린램프 has them now (a look within the last ten minutes); not inside, or no fresh look: no seat
+  const { whereNow } = await import('./greenlamp.js');
+  const w = /** @type {any} */ (await whereNow(userId).catch(() => null));
+  const inside = w && ['desk', 'square', 'other', 'lounge'].includes(w.place);
+  const seat = inside ? seatLabel(String(w.seat || (w.place === 'desk' ? w.home : '') || '')) : '';
   const want = plan ? seatLabel(plan.seat) : '';
   const ticks = /** @type {number[]} */ ((plan?.grid ?? {})[String(wd)] ?? []);
   const today = await many(`SELECT result FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND date=$3`, [d.id, userId, date]);
