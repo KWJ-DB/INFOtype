@@ -35,15 +35,47 @@ function openPrint(make: () => Promise<string>) {
 /** A photo made small enough to send (long side 1600 px, JPEG). */
 async function shrink(file: File): Promise<string> {
   const img = await createImageBitmap(file);
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const k = Math.min(1, 2000 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.82);
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0, c.width, c.height);
+  correct(g, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+
+/**
+ * 보정 for photos of a blackboard or of notes: each colour stretched between its 1st and 99th percentile (glare and
+ * a grey board become clean dark and bright), a dark board's chalk lifted a little more, then a light sharpening so
+ * thin strokes read clearly. Colours stay (coloured chalk carries meaning).
+ */
+function correct(g: CanvasRenderingContext2D, w: number, h: number) {
+  const im = g.getImageData(0, 0, w, h), d = im.data;
+  const hist = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+  let lum = 0;
+  for (let i = 0; i < d.length; i += 16) { hist[0][d[i]]++; hist[1][d[i + 1]]++; hist[2][d[i + 2]]++; lum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; }
+  const n = d.length / 16;
+  const dark = lum / n < 110;
+  const cut = (hs: Uint32Array, q: number) => { let a = 0; for (let v = 0; v < 256; v++) { a += hs[v]; if (a >= n * q) return v; } return 255; };
+  const lut = hist.map((hs) => {
+    const lo = cut(hs, 0.01), hi = Math.max(lo + 1, cut(hs, 0.99));
+    const t = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) { const x = Math.min(1, Math.max(0, (v - lo) / (hi - lo))); t[v] = Math.round(255 * (dark ? Math.pow(x, 0.8) : Math.pow(x, 1.15))); }
+    return t;
+  });
+  for (let i = 0; i < d.length; i += 4) { d[i] = lut[0][d[i]]; d[i + 1] = lut[1][d[i + 1]]; d[i + 2] = lut[2][d[i + 2]]; }
+  // sharpen (3x3 unsharp), on a copy
+  const src = new Uint8ClampedArray(d);
+  const at = (x: number, y: number, ch: number) => src[(y * w + x) * 4 + ch];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) for (let ch = 0; ch < 3; ch++) {
+    const v = 5 * at(x, y, ch) - at(x - 1, y, ch) - at(x + 1, y, ch) - at(x, y - 1, ch) - at(x, y + 1, ch);
+    d[(y * w + x) * 4 + ch] = Math.round(at(x, y, ch) * 0.6 + Math.max(0, Math.min(255, v)) * 0.4);
+  }
+  g.putImageData(im, 0, 0);
 }
 
 /** How many choices share a line, as on the exam papers: short ones five across, longer ones in two or one column. */
-const perRow = (cs: string[]) => { const m = Math.max(...cs.map((c) => c.length)); return m <= 7 ? 5 : m <= 16 ? 3 : m <= 30 ? 2 : 1; };
+const perRow = (cs: string[]) => { const m = Math.max(...cs.map((c) => c.length)); const t = cs.reduce((a, c) => a + c.length, 0); return t <= 22 && m <= 6 ? 5 : m <= 10 ? 3 : m <= 20 ? 2 : 1; };
 
 /**
  * The test as its own A4 document laid out like the 평가원 모의고사 papers: the 교시 box, the subject in large type,
@@ -62,7 +94,7 @@ function quizHtml(z: Quiz, withKey: boolean, bc: string) {
     const cs = q.choices ?? [];
     return `
     <section class="q ${q.type}">
-      <p class="qt"><b class="no">${n(i)}.</b> ${para(top)}${q.points && q.points >= 3 && q.type !== 'essay' ? ` <span class="pt">[${q.points}점]</span>` : ''}${q.type === 'essay' ? ` <span class="pt">[서술형 ${q.points ?? ''}점]</span>` : ''}</p>
+      <p class="qt"><b class="no">${n(i)}.</b> ${para(top).replace(/&lt;(보기|보 기)&gt;/g, '<span class="nb">&lt;보기&gt;</span>')}${q.points && q.points >= 3 && q.type !== 'essay' ? ` <span class="pt">[${q.points}점]</span>` : ''}${q.type === 'essay' ? ` <span class="pt">[서술형 ${q.points ?? ''}점]</span>` : ''}</p>
       ${q.svg ? `<div class="fig">${q.svg}</div>` : ''}
       ${bogi ? `<div class="bogi"><i>&lt;보 기&gt;</i>${para(bogi)}</div>` : ''}
       ${q.type === 'mc' ? `<ol class="ch r${perRow(cs)}">${cs.map((c, k) => `<li><span>${MARK[k]}</span> ${para(c)}</li>`).join('')}</ol>` : ''}
@@ -81,54 +113,76 @@ function quizHtml(z: Quiz, withKey: boolean, bc: string) {
   const grid = `<table class="fast">${rows.map((row) => `<tr>${row.map(({ i }) => `<th>${n(i)}</th>`).join('')}${'<th></th>'.repeat(10 - row.length)}</tr><tr>${row.map(({ q }) => `<td>${q.type === 'mc' ? MARK[Number(q.answer) - 1] ?? '' : q.type === 'short' ? '단답' : '서술'}</td>`).join('')}${'<td></td>'.repeat(10 - row.length)}</tr>`).join('')}</table>`;
   const total = z.questions.reduce((a, q) => a + (q.points ?? 0), 0);
   const year = new Date().getFullYear() + 1;
-  // the 교시 the subject sits in on the real papers
+  // the 교시 and 영역 the subject sits in on the real papers
   const sj = z.subject || z.title;
-  const gyo = /국어|문학|독서|언어/.test(sj) ? 1 : /수학|미적|확률|기하/.test(sj) ? 2 : /영어/.test(sj) ? 3 : /한국사/.test(sj) ? 4 : /과학|물리|화학|생명|지구|사회|지리|역사|윤리|정치|경제|문화/.test(sj) ? 4 : 0;
+  const area = /국어|문학|독서|언어|화법|작문|매체/.test(sj) ? ['1', '국어 영역'] : /수학|미적|확률|기하/.test(sj) ? ['2', '수학 영역'] : /영어/.test(sj) ? ['3', '영어 영역'] : /한국사/.test(sj) ? ['4', '한국사 영역']
+    : /과학|물리|화학|생명|지구/.test(sj) ? ['4', '과학탐구 영역'] : /사회|지리|역사|윤리|정치|법|경제|문화/.test(sj) ? ['4', '사회탐구 영역'] : ['', '모의고사'];
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(z.title)}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Serif+KR:wght@700;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
   <style>
-    @page { size: A4 portrait; margin: 13mm 12mm 16mm; @bottom-center { content: counter(page); font: 10pt 'Nanum Myeongjo', serif; } }
-    * { box-sizing: border-box; }
-    body { font-family: 'Nanum Myeongjo', 'AppleMyungjo', 'Batang', serif; color: #000; font-size: 10.5pt; line-height: 1.75; margin: 0; word-break: keep-all; }
-    .head { text-align: center; }
-    .head .yr { font-family: 'Noto Sans KR', sans-serif; font-weight: 700; font-size: 11pt; letter-spacing: .02em; }
-    .head .row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 6px 0 4px; }
-    .gyo { justify-self: start; border: 2px solid #000; border-radius: 20px; padding: 3px 16px; font-family: 'Noto Sans KR', sans-serif; font-weight: 700; font-size: 11pt; }
-    .subj { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; font-size: 30pt; letter-spacing: .12em; line-height: 1.2; }
-    .who { justify-self: end; font-family: 'Noto Sans KR', sans-serif; font-size: 9.5pt; display: grid; gap: 3px; }
-    .who div { display: flex; align-items: center; gap: 6px; } .who span { display: inline-block; border: 1px solid #000; height: 22px; width: 96px; }
-    .who .num { display: inline-flex; } .who .num span { width: 15px; border-left: 0; } .who .num span:first-child { border-left: 1px solid #000; }
-    .rule { border: 0; border-top: 3px solid #000; border-bottom: 1px solid #000; height: 5px; margin: 6px 0 12px; }
-    .qs { column-count: 2; column-gap: 9mm; column-rule: 1px solid #000; column-fill: auto; }
-    .q { break-inside: avoid; margin: 0 0 20px; }
-    .q.essay { break-inside: avoid; }
-    .qt { margin: 0 0 6px; text-align: justify; } .no { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; margin-right: 2px; } .pt { font-weight: 700; }
-    .bogi { border: 1px solid #000; padding: 14px 12px 8px; margin: 10px 2px 8px; position: relative; } .bogi i { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: #fff; padding: 0 8px; font-style: normal; letter-spacing: .3em; }
-    .ch { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; display: grid; gap: 2px 6px; } .ch.r5 { grid-template-columns: repeat(5, auto); justify-content: space-between; } .ch.r5 li { white-space: nowrap; } .ch.r3 { grid-template-columns: repeat(3, 1fr); } .ch.r2 { grid-template-columns: repeat(2, 1fr); } .ch.r1 { grid-template-columns: 1fr; }
-    .ch span { font-family: 'Noto Sans KR', sans-serif; }
-    .fig { margin: 6px 0 8px; text-align: center; } .fig svg { max-width: 100%; height: auto; max-height: 62mm; }
-    .ans { margin: 8px 0 0 4px; } .ans span { display: inline-block; width: 70%; border-bottom: 1px solid #000; }
-    .box { border: 1px solid #000; height: 52mm; margin: 6px 0 0 4px; }
-    ${BC_CSS} .who .bc { justify-self: end; margin-bottom: 2px; }
-    .end { text-align: center; font-family: 'Noto Sans KR', sans-serif; font-weight: 700; margin-top: 8px; column-span: all; }
-    .key { break-before: page; } .key h2 { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; font-size: 15pt; text-align: center; margin: 0 0 6px; }
-    .fast { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 9.5pt; text-align: center; } .fast th, .fast td { border: 1px solid #000; padding: 2px 0; } .fast th { background: #eee; font-family: 'Noto Sans KR', sans-serif; }
-    .keys { column-count: 2; column-gap: 9mm; column-rule: 1px solid #000; } .k { break-inside: avoid; margin: 0 0 10px; font-size: 9.5pt; line-height: 1.6; }
-    .k p { margin: 0; } .a { font-family: 'Noto Sans KR', sans-serif; } .c { font-size: 8.5pt; color: #444; } .rb { margin: 2px 0; padding-left: 16px; }
-    .sumh { margin-top: 14px !important; } .sum { columns: 2; column-gap: 9mm; padding-left: 16px; font-size: 9.5pt; } .sum li { break-inside: avoid; margin-bottom: 3px; }
+    /* 신명조 → 나눔명조 (body), 견명조 → Noto Serif KR 900 (영역 title), 견고딕 → Noto Sans KR 900 (numbers, labels) */
+    @page { size: A4 portrait; margin: 15mm 13mm 17mm; @bottom-center { content: counter(page); font: 700 10pt 'Noto Sans KR', sans-serif; } }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-family: 'Nanum Myeongjo', 'AppleMyungjo', 'Batang', serif; color: #000; font-size: 10pt; line-height: 1.68; margin: 0; word-break: keep-all; letter-spacing: -.01em; }
+    .sans { font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif; }
+    .head { position: relative; padding-top: 1mm; }
+    .yr { text-align: center; font: 500 9.5pt 'Noto Sans KR', sans-serif; letter-spacing: .04em; margin-bottom: 2mm; }
+    .top { display: grid; grid-template-columns: 34mm 1fr 34mm; align-items: center; }
+    .gyo { justify-self: start; border: 1.6px solid #000; border-radius: 3mm; padding: 1.2mm 4mm; font: 700 11pt 'Noto Sans KR', sans-serif; letter-spacing: .1em; }
+    .area { text-align: center; font: 900 25pt 'Noto Serif KR', serif; letter-spacing: .28em; padding-left: .28em; line-height: 1.15; }
+    .odd { justify-self: end; border: 1.6px solid #000; width: 18mm; height: 11mm; display: grid; place-items: center; font: 900 11pt 'Noto Sans KR', sans-serif; letter-spacing: .06em; }
+    .mid { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 3mm; }
+    .sub { border: 1.4px solid #000; border-radius: 2mm; padding: .8mm 5mm; font: 700 12pt 'Noto Sans KR', sans-serif; letter-spacing: .04em; }
+    .who { display: flex; gap: 4mm; align-items: center; font: 500 9pt 'Noto Sans KR', sans-serif; }
+    .who .f { display: flex; align-items: center; gap: 1.6mm; } .who .name { width: 22mm; height: 7mm; border: 1px solid #000; }
+    .who .num { display: flex; } .who .num i { width: 4.2mm; height: 7mm; border: 1px solid #000; border-left: 0; } .who .num i:first-child { border-left: 1px solid #000; } .who .num b { width: 3mm; text-align: center; align-self: center; }
+    .bcw { position: absolute; top: 0; left: 0; } .head { padding-top: 0; } .yr { min-height: 9mm; display: flex; align-items: flex-start; justify-content: center; }
+    .rule { height: 0; border-top: 2.2px solid #000; margin: 2.4mm 0 .7mm; } .rule2 { height: 0; border-top: .6px solid #000; margin: 0 0 5mm; }
+    .qs { column-count: 2; column-gap: 10mm; column-rule: .8px solid #000; }
+    .q { break-inside: avoid; margin: 0 0 7.5mm; }
+    .qt { margin: 0 0 2mm; text-align: justify; }
+    .no { font: 900 10.5pt 'Noto Sans KR', sans-serif; margin-right: 1.2mm; }
+    .pt { font: 700 9.5pt 'Noto Sans KR', sans-serif; white-space: nowrap; } .nb { white-space: nowrap; }
+    .fig { margin: 2.5mm 0 3mm; text-align: center; } .fig svg { max-width: 92%; height: auto; max-height: 58mm; }
+    .bogi { border: .9px solid #000; padding: 4.2mm 4mm 2.2mm; margin: 3.5mm 1mm 3mm; position: relative; line-height: 1.75; }
+    .bogi i { position: absolute; top: -2.2mm; left: 50%; transform: translateX(-50%); background: #fff; padding: 0 2.5mm; font: 700 9pt 'Noto Sans KR', sans-serif; font-style: normal; letter-spacing: .5em; padding-left: 3em; }
+    .ch { list-style: none; margin: 1.5mm 0 0; padding: 0 0 0 1mm; display: grid; gap: .6mm 2mm; }
+    .ch.r5 { grid-template-columns: repeat(5, 1fr); } .ch.r5 li { white-space: nowrap; } .ch.r3 { grid-template-columns: repeat(3, 1fr); } .ch.r2 { grid-template-columns: repeat(2, 1fr); } .ch.r1 { grid-template-columns: 1fr; }
+    .ch span { margin-right: .6mm; }
+    .ans { margin: 3mm 0 0 1mm; font-family: 'Noto Sans KR', sans-serif; font-size: 9pt; } .ans span { display: inline-block; width: 68%; border-bottom: .8px solid #000; margin-left: 2mm; }
+    .box { border: .9px solid #000; height: 52mm; margin: 2mm 0 0 1mm; }
+    .check { break-inside: avoid; border: .9px solid #000; padding: 2.5mm 3.5mm; margin-top: 4mm; font: 500 8.8pt 'Noto Sans KR', sans-serif; line-height: 1.6; }
+    .check b { font-weight: 900; }
+    ${BC_CSS} .bc svg { height: 8mm; } .bc span { font-size: 6.5pt; }
+    .key { break-before: page; }
+    .key h2 { text-align: center; font: 900 16pt 'Noto Serif KR', serif; letter-spacing: .2em; margin: 0 0 1mm; }
+    .key .meta { text-align: center; font: 500 9pt 'Noto Sans KR', sans-serif; margin: 0 0 4mm; }
+    .fast { width: 100%; border-collapse: collapse; margin: 0 0 5mm; font: 500 9.5pt 'Noto Sans KR', sans-serif; text-align: center; table-layout: fixed; }
+    .fast th, .fast td { border: .8px solid #000; padding: 1mm 0; } .fast th { background: #ececec; font-weight: 700; }
+    .keys { column-count: 2; column-gap: 10mm; column-rule: .8px solid #000; } .k { break-inside: avoid; margin: 0 0 4mm; font-size: 9.3pt; line-height: 1.62; }
+    .k p { margin: 0; } .k .a { font: 900 10pt 'Noto Sans KR', sans-serif; } .k .c { font: 500 8pt 'Noto Sans KR', sans-serif; color: #444; border: .6px solid #888; border-radius: 1mm; padding: 0 1.2mm; margin-left: 1mm; } .rb { margin: 1mm 0; padding-left: 5mm; }
+    .sumh { margin-top: 6mm !important; } .sum { columns: 2; column-gap: 10mm; padding-left: 5mm; font-size: 9.3pt; } .sum li { break-inside: avoid; margin-bottom: 1mm; }
   </style></head><body>
     <div class="head">
-      <div class="yr">${year}학년도 개념 응용 모의고사 문제지</div>
-      <div class="row">
-        <div class="gyo">${gyo ? `제 ${gyo} 교시` : '모의고사'}</div>
-        <div class="subj">${esc(z.subject || z.title)}</div>
-        <div class="who">${bc}<div>성명 <span></span></div><div>수험 번호 <span class="num"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></div></div>
+      ${bc ? `<div class="bcw">${bc}</div>` : ''}
+      <div class="yr">${year}학년도 개념 응용 모의평가 문제지</div>
+      <div class="top">
+        <div class="gyo">${area[0] ? `제 ${area[0]} 교시` : '모의평가'}</div>
+        <div class="area">${esc(area[1])}</div>
+        <div class="odd">홀수형</div>
+      </div>
+      <div class="mid">
+        <div class="sub">${esc(z.subject || z.title)}</div>
+        <div class="who"><div class="f">성명 <span class="name"></span></div><div class="f">수험 번호 <span class="num"><i></i><i></i><i></i><i></i><i></i><b>-</b><i></i><i></i><i></i></span></div></div>
       </div>
     </div>
-    <hr class="rule">
-    <div class="qs">${body}<p class="end">* 확인 사항: 답안지의 해당란에 필요한 내용을 정확히 기입(표기)했는지 확인하시오.</p></div>
-    ${withKey ? `<div class="key"><h2>정답 및 해설</h2><p style="text-align:center;margin:0 0 8px">${esc(z.title)}${total ? ` · ${total}점 만점` : ''}</p>${grid}<div class="keys">${key}</div>${z.summary?.length ? `<h2 class="sumh">암기 정리</h2><ul class="sum">${z.summary.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-    <script>document.fonts && document.fonts.ready.then(() => setTimeout(() => window.print(), 200)); if (!document.fonts) window.onload = () => setTimeout(() => window.print(), 400);</script>
+    <div class="rule"></div><div class="rule2"></div>
+    <div class="qs">${body}
+      <div class="check"><b>* 확인 사항</b><br>○ 답안지의 해당란에 필요한 내용을 정확히 기입(표기)했는지 확인하시오.</div>
+    </div>
+    ${withKey ? `<div class="key"><h2>정답 및 해설</h2><p class="meta">${esc(z.title)} · ${z.questions.length}문항${total ? ` · ${total}점 만점` : ''}</p>${grid}<div class="keys">${key}</div>${z.summary?.length ? `<h2 class="sumh">암기 정리</h2><ul class="sum">${z.summary.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+    <script>document.fonts && document.fonts.ready.then(() => setTimeout(() => window.print(), 250)); if (!document.fonts) window.onload = () => setTimeout(() => window.print(), 500);</script>
   </body></html>`;
   return html;
 }

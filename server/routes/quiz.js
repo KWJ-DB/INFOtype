@@ -24,7 +24,7 @@ const zMake = z.object({
   level: z.enum(['basic', 'normal', 'hard']).optional(),
 });
 
-const PROMPT = (/** @type {z.infer<typeof zMake>} */ o, /** @type {string[]} */ past = [], /** @type {Record<string, string[]>} */ others = {}) => `너는 한국 고등학교 전국연합학력평가·수능 출제 위원이야. 첨부한 사진은 학생이 직접 쓴 개념 필기야.
+const PROMPT = (/** @type {z.infer<typeof zMake>} */ o, /** @type {string[]} */ past = [], /** @type {Record<string, string[]>} */ others = {}) => `너는 한국 고등학교 전국연합학력평가·수능 출제 위원이야. 첨부한 사진은 학생의 개념 필기야 (공책이나 칠판·화이트보드를 찍은 사진일 수 있어. 칠판이면 분필 색깔별 강조와 화살표 관계까지 읽어 내고, 비스듬히 찍혀도 끝까지 읽어).
 목표: 이 시험지를 풀고 해설까지 보면 필기의 개념을 빠짐없이 완벽하게 외우게 되는 것.
 ${o.images.length ? '' : '이번에는 새 필기 사진이 없어. 아래 누적 개념만으로 복습 시험지를 만들어.\n'}${Object.keys(others).length ? `지금까지 만든 과목과 그 누적 개념이야. 이번 필기가 이 중 한 과목이면 subject에 그 이름을 그대로 쓰고, 문제의 약 30%는 그 과목의 누적 개념에서 내:\n${Object.entries(others).map(([k, v]) => `[${k}] ${v.join(' / ')}`).join('\n')}\n` : ''}${past.length ? `이 과목에서 지금까지 배운 누적 개념 (예전 필기):\n${past.map((x) => `- ${x}`).join('\n')}\n${o.images.length ? '문제의 약 70%는 새 필기에서, 약 30%는 누적 개념에서 내서 예전 것도 계속 복습되게 해. 새 필기와 누적 개념을 엮은 문제도 좋아.' : '누적 개념이 고르게 나오게 해.'}\n` : ''}
 1. 필기에서 개념·용어·정의·공식·조건·예외·비교 포인트를 하나도 빠뜨리지 말고 모두 읽어 내. 글씨가 흐려 확실하지 않은 내용은 쓰지 마.
@@ -152,7 +152,7 @@ async function makeQuiz(req) {
  * 백지 테스트: the notes' own outline (headings, boxes, tables, figures, numbered points) with every piece of content
  * taken out, to write back from memory; the content itself kept as the key.
  */
-const BLANK_PROMPT = `첨부한 사진은 학생의 개념 필기야. 백지 테스트지를 만들어: 필기의 구조와 테두리(제목, 소제목, 번호, 상자, 표, 그림, 화살표 흐름)는 그대로 두고 내용은 모두 비워서, 학생이 기억만으로 채우게.
+const BLANK_PROMPT = `첨부한 사진은 학생의 개념 필기야 (공책이나 칠판을 찍은 사진일 수 있어, 비스듬하거나 어두워도 끝까지 읽어). 백지 테스트지를 만들어: 필기의 구조와 테두리(제목, 소제목, 번호, 상자, 표, 그림, 화살표 흐름)는 그대로 두고 내용은 모두 비워서, 학생이 기억만으로 채우게.
 규칙:
 1. 필기의 순서와 계층을 그대로 따라. 소제목과 번호·기호(1. ① - ▶)는 남기고, 그 아래 내용은 빈칸으로.
 2. 빈칸 하나하나에 "lines"(쓸 줄 수)를 실제 내용 분량에 맞게 정해. 내용이 몇 개 항목인지(예: 특징 3가지)는 "hint"로 짧게 알려 줘도 돼. 정답이 되는 낱말은 hint에 절대 쓰지 마.
