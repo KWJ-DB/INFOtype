@@ -78,3 +78,9 @@ test('겨루기: invite, plans (a change waits for 동의), a 교시 judged by t
   const e2 = await b.post('/api/duel/end');
   assert.equal(e2.data.duel, null);
 });
+
+test('경쟁: a 그린램프 duty table becomes the grid (rows matched by start time)', async () => {
+  const { gridOfDuty } = await import('../server/lib/duel.js');
+  const times = [['08:30', '08:59'], ['09:00', '09:50'], ['10:00', '10:50'], ['23:00', '23:50']];
+  assert.deepEqual(gridOfDuty({ times, duty: { 0: [], 1: [4], 3: [1, 2], 6: [] } }), { 1: [16], 3: [1, 2] });
+});

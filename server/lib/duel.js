@@ -98,3 +98,56 @@ export async function liveOf(/** @type {any} */ d, /** @type {string} */ userId,
     todayChecked: ticks.length, todaySat: today.filter((r) => r.result === 'sat').length, todayMissed: today.filter((r) => r.result === 'missed').length,
   };
 }
+
+/** A 그린램프 duty table ({ times, duty }) as a 경쟁 grid: each marked row matched to the 교시 starting at its time. */
+export function gridOfDuty(/** @type {{ times: [string, string][], duty: Record<string, number[]> }} */ d) {
+  /** @type {Record<string, number[]>} */
+  const grid = {};
+  const m = (/** @type {string} */ t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  for (const [wd, rows] of Object.entries(d.duty ?? {})) {
+    const ns = rows.map((r) => { const t = d.times[r - 1]; return t ? PERIODS.findIndex(([s]) => s === m(t[0])) + 1 : 0; }).filter((n) => n > 0);
+    if (ns.length) grid[wd] = [...new Set(ns)].sort((a, b) => a - b);
+  }
+  return grid;
+}
+
+const sameGrid = (/** @type {any} */ a, /** @type {any} */ b) => ['0', '1', '2', '3', '4', '5', '6'].every((k) => JSON.stringify(a?.[k] ?? []) === JSON.stringify(b?.[k] ?? []));
+
+/**
+ * Follow the 그린램프 timetables: each side with a link (or, for a side without one, its own 그린램프 의무 교시 already
+ * synced into its settings) gets a new plan as soon as the table changes, in force at once (it is the 독서실's own).
+ * The 지정석 stays; with none yet, the side's fixed seat. Returns how many plans changed.
+ */
+export async function syncDuelLinks(/** @type {any} */ d) {
+  const { fetchDutyLink, whereNow } = await import('./greenlamp.js');
+  const { getUser, userSettings, getIntegration } = await import('./accounts.js');
+  let changed = 0;
+  for (const [userId, url] of [[d.a_user, d.a_url], [d.b_user, d.b_url]]) {
+    if (!userId) continue;
+    /** @type {any} */
+    let table = null;
+    if (url) {
+      // read with whichever of the two has a 그린램프 account when the page wants a member
+      const creds = (await getIntegration(userId, 'greenlamp').catch(() => null)) ?? (await getIntegration(userId === d.a_user ? d.b_user : d.a_user, 'greenlamp').catch(() => null));
+      table = await fetchDutyLink(url, creds?.id ? { id: creds.id, pw: creds.pw } : null).catch(() => null);
+    } else {
+      const st = userSettings(await getUser(userId).catch(() => null));
+      if (st?.managed?.duty && st.managed.times?.length) table = { times: st.managed.times, duty: st.managed.duty };
+      else continue;
+    }
+    if (!table) continue;
+    const grid = gridOfDuty(table);
+    const cur = await one(`SELECT * FROM duel_plans WHERE duel_id=$1 AND user_id=$2 AND status='active' ORDER BY valid_from DESC LIMIT 1`, [d.id, userId]);
+    if (cur && sameGrid(cur.grid, grid)) continue;
+    const seat = cur?.seat || seatLabel(String((await whereNow(userId).catch(() => null))?.home ?? ''));
+    if (!seat) continue;
+    await exec(`UPDATE duel_plans SET status='replaced' WHERE duel_id=$1 AND user_id=$2 AND status='active'`, [d.id, userId]);
+    await exec(`UPDATE duel_plans SET status='cancelled' WHERE duel_id=$1 AND user_id=$2 AND status='pending'`, [d.id, userId]);
+    const { uuid } = await import('./crypto.js');
+    await exec(`INSERT INTO duel_plans(id,duel_id,user_id,grid,seat,status,valid_from,source) VALUES($1,$2,$3,$4,$5,'active',now(),'greenlamp')`, [uuid(), d.id, userId, JSON.stringify(grid), seat]);
+    changed += 1;
+    const { notify } = await import('./push.js');
+    for (const to of [d.a_user, d.b_user]) if (to) await notify(to, 'student', { title: '경쟁 시간표 바뀜', body: `${to === userId ? '내' : '상대'} 시간표가 그린램프 의무 교시에 맞춰 바뀌었어요.`, tag: `duel-sync-${d.id}-${userId}`, url: '/duel' }).catch(() => undefined);
+  }
+  return changed;
+}

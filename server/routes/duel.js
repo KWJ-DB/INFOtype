@@ -6,7 +6,7 @@ import { randomToken, uuid } from '../lib/crypto.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { notify } from '../lib/push.js';
 import { todayKST, addDays } from '../lib/dates.js';
-import { duelOf, judgeDuel, seatLabel, periodName, PERIODS, hm, unitOf, liveOf } from '../lib/duel.js';
+import { duelOf, judgeDuel, seatLabel, periodName, PERIODS, hm, unitOf, liveOf, syncDuelLinks } from '../lib/duel.js';
 
 const router = Router();
 const nameOf = async (/** @type {string | null} */ id) => (id ? String((await one('SELECT display_name FROM users WHERE id=$1', [id]))?.display_name || '친구') : '');
@@ -19,7 +19,7 @@ async function view(/** @type {string} */ me) {
   if (!d) return { duel: null };
   const friend = other(d, me);
   if (d.status === 'active') await judgeDuel(d, todayKST()).catch(() => undefined);
-  const plans = await many(`SELECT id, user_id, grid, seat, status, created_at, valid_from FROM duel_plans WHERE duel_id=$1 AND status IN ('active','pending') ORDER BY created_at`, [d.id]);
+  const plans = await many(`SELECT id, user_id, grid, seat, status, created_at, valid_from, source FROM duel_plans WHERE duel_id=$1 AND status IN ('active','pending') ORDER BY created_at`, [d.id]);
   const side = (/** @type {string | null} */ u) => ({
     plan: plans.filter((p) => p.user_id === u && p.status === 'active').at(-1) ?? null,
     pending: plans.find((p) => p.user_id === u && p.status === 'pending') ?? null,
@@ -32,6 +32,7 @@ async function view(/** @type {string} */ me) {
   return {
     duel: {
       id: d.id, status: d.status, invite: d.status === 'pending' && d.a_user === me ? `/duel/join/${d.invite_token}` : null, endBy: d.end_by === me ? 'me' : d.end_by ? 'friend' : null,
+      links: { me: d.a_user === me ? d.a_url : d.b_url, friend: d.a_user === me ? d.b_url : d.a_url },
       payPending: d.pay_pending ? { count: d.pay_pending, by: d.pay_by === me ? 'me' : 'friend' } : null,
       bet: d.bet, unit: unitOf(d.bet), betPending: d.bet_pending ? { bet: d.bet_pending, by: d.bet_by === me ? 'me' : 'friend' } : null,
     },
@@ -207,6 +208,19 @@ router.post('/duel/bet/:answer', async (req, res) => {
   if (answer === 'agree') await exec(`UPDATE duels SET bet=bet_pending, bet_pending=NULL, bet_by=NULL WHERE id=$1`, [d.id]);
   else await exec(`UPDATE duels SET bet_pending=NULL, bet_by=NULL WHERE id=$1`, [d.id]);
   if (answer !== 'cancel') await tell(d.bet_by, { title: answer === 'agree' ? '내기 변경 동의' : '내기 변경 거절', body: answer === 'agree' ? `이제 ${d.bet_pending}(으)로 겨뤄요.` : `내기가 ${d.bet} 그대로예요.` });
+  res.json(await view(me));
+});
+
+// a 그린램프 개별 학습 시간표 link for one side (mine or the friend's): that side's timetable follows it from now on
+router.put('/duel/link', async (req, res) => {
+  const me = req.session.userId;
+  const b = z.object({ side: z.enum(['me', 'friend']), url: z.string().trim().max(300).regex(/^$|^https:\/\/(link\.millionz\.kr|(www\.)?greenlamp\.kr)\//, '그린램프 시간표 링크를 넣어 주세요.') }).parse(req.body ?? {});
+  const d = await duelOf(me);
+  if (!d || d.status !== 'active') throw badRequest('경쟁이 시작된 뒤에 넣을 수 있어요.');
+  const aSide = (b.side === 'me') === (d.a_user === me);
+  await exec(`UPDATE duels SET ${aSide ? 'a_url' : 'b_url'}=$2 WHERE id=$1`, [d.id, b.url]);
+  const fresh = await one('SELECT * FROM duels WHERE id=$1', [d.id]);
+  await syncDuelLinks(fresh).catch(() => 0);
   res.json(await view(me));
 });
 

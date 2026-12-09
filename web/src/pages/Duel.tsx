@@ -8,12 +8,12 @@ import { SeatMap, hasSeatChart } from '../components/SeatMap';
 import { SquareMap, isSquareSeat } from '../components/SquareMap';
 
 type Grid = Record<string, number[]>;
-type Plan = { id: string; grid: Grid; seat: string; status: string; created_at: string; valid_from: string | null } | null;
+type Plan = { id: string; grid: Grid; seat: string; status: string; created_at: string; valid_from: string | null; source?: string } | null;
 type Live = { n: number | null; checked: boolean; seat: string; atSeat: boolean; where: string; todayChecked: number; todaySat: number; todayMissed: number } | null;
 type Side = { name: string; plan: Plan; pending: Plan; cans: number; live?: Live };
 type Result = { who: 'me' | 'friend'; date: string; n: number; result: 'sat' | 'missed'; seat_seen: string; paid_at: string | null };
 type View = {
-  duel: null | { id: string; status: 'pending' | 'active'; invite: string | null; endBy: 'me' | 'friend' | null; payPending: { count: number; by: 'me' | 'friend' } | null; bet: string; unit: string; betPending: { bet: string; by: 'me' | 'friend' } | null };
+  duel: null | { id: string; status: 'pending' | 'active'; invite: string | null; endBy: 'me' | 'friend' | null; links?: { me: string; friend: string }; payPending: { count: number; by: 'me' | 'friend' } | null; bet: string; unit: string; betPending: { bet: string; by: 'me' | 'friend' } | null };
   me?: Side; friend?: Side | null; results?: Result[]; periods?: { n: number; name: string; time: string }[];
 };
 
@@ -53,6 +53,17 @@ function Maps({ me, friend }: { me: Side; friend: Side }) {
   }
   const maps = [one('나', a), one(friend.name, b)].filter(Boolean);
   return maps.length ? <section className="du-card du-maps">{maps}</section> : null;
+}
+
+function LinkRow({ value, onSave }: { value: string; onSave: (url: string) => void }) {
+  const [url, setUrl] = useState(value);
+  useEffect(() => setUrl(value), [value]);
+  return (
+    <form className="row du-link" onSubmit={(e) => { e.preventDefault(); onSave(url.trim()); }}>
+      <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="그린램프 시간표 링크" inputMode="url" />
+      <button className="btn btn-sm" disabled={url.trim() === value}>{url.trim() ? '연결' : '해제'}</button>
+    </form>
+  );
 }
 
 function LiveCard({ side, periods }: { side: Side; periods: NonNullable<View['periods']> }) {
@@ -209,6 +220,7 @@ export default function Duel() {
 
           <section className="du-card">
             <h2>내 시간표{v.me.pending ? ' · 동의 기다리는 중' : ''}</h2>
+            <LinkRow value={v.duel.links?.me ?? ''} onSave={(url) => act.mutate(() => put<View>('/api/duel/link', { side: 'me', url }))} />
             <label className="du-seat">지정석<input className="input" value={seat} onChange={(e) => setSeat(e.target.value.toUpperCase())} placeholder="C.S05" maxLength={12} /></label>
             <Table periods={periods} grid={draft ?? undefined} edit onToggle={toggle} />
             <div className="row">
@@ -219,6 +231,7 @@ export default function Duel() {
 
           <section className="du-card">
             <h2>{v.friend.name}의 시간표{v.friend.plan ? ` · ${v.friend.plan.seat}` : ''}</h2>
+            <LinkRow value={v.duel.links?.friend ?? ''} onSave={(url) => act.mutate(() => put<View>('/api/duel/link', { side: 'friend', url }))} />
             {v.friend.plan ? <Table periods={periods} grid={v.friend.plan.grid} /> : <p className="muted">아직 안 정했어요.</p>}
           </section>
 
