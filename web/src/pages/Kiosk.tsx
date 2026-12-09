@@ -741,7 +741,7 @@ export default function Kiosk() {
   }, [seat]);
   // a build for filming the screens only (VITE_DEMO): ?seated keeps the student there, ?back=N shows coming back
   const demo = import.meta.env.VITE_DEMO === '1' ? new URLSearchParams(window.location.search) : null;
-  const [back, setBack] = useState<{ id: string; away: number; autoBreak?: boolean } | null>(() => (demo?.get('back') ? { id: '00000000-0000-0000-0000-000000000000', away: Number(demo.get('back')) } : null));
+  const [back, setBack] = useState<{ id: string; away: number; sec?: number; autoBreak?: boolean } | null>(() => (demo?.get('back') ? { id: '00000000-0000-0000-0000-000000000000', away: Number(demo.get('back')) } : null));
   useEffect(() => {
     let stop = false;
     let last = Date.now();
@@ -933,15 +933,16 @@ export default function Kiosk() {
     const gap = Date.now() - meAt;
     // A brief face-detection gap is tolerated, but desk/ambient motion cannot extend seated status.
     // The 15-minute return rule is handled separately when they come back.
-    const away = (!meAt || gap > 90_000) && Date.now() > graceUntil.current;
-    const next = meAt && gap < 10_000 && glIn ? 'seated' : away || (seat === 'seated' && !glIn) ? 'away' : seat;
+    // gone 10 seconds is 자리 비움 (and asked about on return)
+    const away = (!meAt || gap > 10_000) && Date.now() > graceUntil.current;
+    const next = meAt && gap < 3_000 && glIn ? 'seated' : away || (seat === 'seated' && !glIn) ? 'away' : seat;
     if (!next || next === seat) return;
     // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.
     setSeat(next);
-    void post<{ away: number | null; awayId: string | null; ignored?: boolean; autoBreak?: boolean }>('/api/kiosk/seat', { state: next }).then((r) => {
+    void post<{ away: number | null; awaySec?: number | null; awayId: string | null; ignored?: boolean; autoBreak?: boolean }>('/api/kiosk/seat', { state: next }).then((r) => {
       if (r.ignored) { setSeat(null); return; }
       if (next === 'seated' && r.awayId && r.away != null) {
-        setBack({ id: r.awayId, away: r.away, autoBreak: Boolean(r.autoBreak) });
+        setBack({ id: r.awayId, away: r.away, sec: r.awaySec ?? undefined, autoBreak: Boolean(r.autoBreak) });
         setBackWhy(r.autoBreak ? '쉬는 시간' : '');
       }
     }).catch(() => setSeat(null)); // not saved: retry from the next camera tick
@@ -1711,7 +1712,7 @@ export default function Kiosk() {
       {dialogKey === 'seat-reason' && back && !asleep && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="자리 비움 사유">
           <div className="kio-pop__card">
-            <span className="kio-pop__time num">{back.away}분 자리 비움</span>
+            <span className="kio-pop__time num">{back.sec != null && back.sec < 60 ? `${back.sec}초` : `${back.away}분`} 자리 비움</span>
             <h2>어디 다녀왔어요?</h2>
             <div className="kio-chips">
               {['쉬는 시간', '화장실', '전화', '리셉션', '라운지', '스퀘어', '물', '기타'].map((r) => (

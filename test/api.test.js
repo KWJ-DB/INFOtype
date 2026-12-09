@@ -2864,6 +2864,8 @@ test('관리형: homework in order, each planned time checked (X kept), the day\
   // left from yesterday: an X for yesterday and it moves to today (record of the move kept)
   const y = addDays(today, -1);
   const old = (await c.post('/api/tasks', { title: '수학 숙제', due_date: y })).data;
+  // made before that day was over (one added today for an earlier date is only today's)
+  await pool.query(`UPDATE tasks SET created_at = now() - interval '2 days' WHERE id=$1`, [old.id]);
   assert.equal(await rollOver(userId), 1);
   const moved = (await pool.query('SELECT due_date::text AS d FROM tasks WHERE id=$1', [old.id])).rows[0];
   assert.equal(moved.d, today);

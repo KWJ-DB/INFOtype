@@ -129,9 +129,8 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
       return { ok: true, away, awayId: null, newEntry: true, greenLampExit: true, kind: 'left' };
     }
   }
-  // A momentary face-detection dropout shorter than 30 seconds is not a real absence.
-  // Remove the transient away marker and do not notify parents about this brief interruption.
-  if (awayMs != null && awayMs < 30_000 && last) {
+  // gone under 10 seconds is the camera losing the face for a moment, not a real absence
+  if (awayMs != null && awayMs < 10_000 && last) {
     await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
     return { ok: true, away: null, awayId: null, transient: true };
   }
@@ -177,7 +176,7 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
   }
   // 15 minutes or less: keep the category as 자리비움, but still ask and save the student's reason.
   if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
-    return { ok: true, away, awayId: last.id, shortAbsence: true };
+    return { ok: true, away, awaySec: Math.round(awayMs / 1000), awayId: last.id, shortAbsence: true };
   }
   // Over 15 minutes and under 2 hours: always ask for the reason on return.
   // Lounge and Square are converted to seated by /kiosk/seat/reason.
