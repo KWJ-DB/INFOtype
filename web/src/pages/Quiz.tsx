@@ -5,8 +5,8 @@ import { Camera, Printer, Trash2, X } from 'lucide-react';
 import { get, post, del } from '../lib/api';
 import { useToast } from '../components/ui';
 
-type Q = { type: 'mc' | 'short' | 'essay'; q: string; choices?: string[]; answer: number | string; rubric?: string[]; explain: string; concept: string };
-type Quiz = { id: string; title: string; subject: string; concepts: string[]; questions: Q[]; created_at: string };
+type Q = { type: 'mc' | 'short' | 'essay'; q: string; choices?: string[]; answer: number | string; rubric?: string[]; points?: number; explain: string; concept: string };
+type Quiz = { id: string; title: string; subject: string; concepts: string[]; summary?: string[]; questions: Q[]; created_at: string };
 type Item = { id: string; title: string; subject: string | null; n: number; created_at: string };
 const MARK = ['①', '②', '③', '④', '⑤'];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -27,7 +27,8 @@ function printQuiz(z: Quiz, withKey: boolean) {
   const n = (i: number) => i + 1;
   const body = z.questions.map((q, i) => `
     <section class="q ${q.type}">
-      <p class="qt"><b>${n(i)}.</b> ${para(q.q)}${q.type === 'essay' ? ' <span class="pt">[서술형]</span>' : ''}</p>
+      <p class="qt"><b>${n(i)}.</b> ${para(q.q.split(/\n\s*<보기>\s*\n/)[0])}${q.points ? ` <span class="pt">[${q.points}점]</span>` : ''}${q.type === 'essay' ? ' <span class="pt">서술형</span>' : ''}</p>
+      ${/\n\s*<보기>\s*\n/.test(q.q) ? `<div class="bogi"><i>보기</i>${para(q.q.split(/\n\s*<보기>\s*\n/)[1] ?? '')}</div>` : ''}
       ${q.type === 'mc' ? `<ol class="ch">${(q.choices ?? []).map((c, k) => `<li><span>${MARK[k]}</span> ${para(c)}</li>`).join('')}</ol>` : ''}
       ${q.type === 'short' ? '<div class="ans">답: ____________________________</div>' : ''}
       ${q.type === 'essay' ? '<div class="box"></div>' : ''}
@@ -54,12 +55,14 @@ function printQuiz(z: Quiz, withKey: boolean) {
     .box { border: 1px solid #888; height: 46mm; margin: 6px 0 0 14px; border-radius: 3px; }
     .key { break-before: page; } .key h2 { font-size: 13pt; border-bottom: 2px solid #111; padding-bottom: 4px; }
     .keys { column-count: 2; column-gap: 9mm; } .k { break-inside: avoid; margin: 0 0 9px; font-size: 9.5pt; }
+    .bogi { display: block; border: 1px solid #555; padding: 12px 10px 6px; margin: 8px 0 4px; position: relative; } .bogi i { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: #fff; padding: 0 6px; font-style: normal; font-size: 9pt; }
+    .sum { columns: 2; column-gap: 9mm; padding-left: 16px; font-size: 9.5pt; } .sum li { break-inside: avoid; margin-bottom: 3px; }
     .k p { margin: 0; } .c { font-size: 8.5pt; color: #555; } .ex { color: #333; } .rb { margin: 2px 0; padding-left: 16px; }
   </style></head><body>
-    <header><div><h1>${esc(z.title)}</h1><div class="sub">${esc(z.subject || '')}${z.subject ? ' · ' : ''}${z.questions.length}문항</div></div>
+    <header><div><h1>${esc(z.title)}</h1><div class="sub">${esc(z.subject || '')}${z.subject ? ' · ' : ''}${z.questions.length}문항 · ${z.questions.reduce((a, q) => a + (q.points ?? 0), 0) || ''}${z.questions.some((q) => q.points) ? '점' : ''}</div></div>
       <div class="who">이름<span></span>점수<span></span></div></header>
     <div class="qs">${body}</div>
-    ${withKey ? `<div class="key"><h2>정답 및 해설</h2><div class="keys">${key}</div></div>` : ''}
+    ${withKey ? `<div class="key"><h2>정답 및 해설</h2><div class="keys">${key}</div>${z.summary?.length ? `<h2>암기 정리</h2><ul class="sum">${z.summary.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
     <script>window.onload = () => setTimeout(() => window.print(), 300);</script>
   </body></html>`;
   const w = window.open('', '_blank');
@@ -146,10 +149,11 @@ function QuizView({ id }: { id: string }) {
         </div>
       </div>
       {z.concepts.length > 0 && <p className="qz-concepts">{z.concepts.join(' · ')}</p>}
+      {(z.summary?.length ?? 0) > 0 && <details className="qz-sum"><summary>암기 정리</summary><ul>{z.summary!.map((x, i) => <li key={i}>{x}</li>)}</ul></details>}
       <ol className="qz-qs">
         {z.questions.map((x, i) => (
           <li key={i} className={`is-${x.type}`}>
-            <p>{x.q}</p>
+            <p>{x.q}{x.points ? <span className="qz-pt"> [{x.points}점]</span> : null}</p>
             {x.type === 'mc' && <ol className="qz-ch">{x.choices?.map((c, k) => <li key={k}><span>{MARK[k]}</span>{c}</li>)}</ol>}
             <details><summary>정답</summary><p><b>{x.type === 'mc' ? MARK[Number(x.answer) - 1] : String(x.answer)}</b></p>{x.rubric?.length ? <ul>{x.rubric.map((r, k) => <li key={k}>{r}</li>)}</ul> : null}<p>{x.explain}</p></details>
           </li>
