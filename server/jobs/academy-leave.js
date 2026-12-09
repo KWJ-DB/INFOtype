@@ -2,7 +2,6 @@
 /**
  * 나갈 시간 알림, on the minute, for a 학원 and for a 밥 약속 (any plan with 밥·식사·약속 in its name). Inside a 교시
  * nobody goes out, so the time to go is the latest break at or before (class − the way there):
- *   - 5 minutes before that: "곧 나가요"
  *   - at it: "지금 나가요" (when it comes early because of a 교시, the rest is spent in the 라운지 or 스퀘어 and a
  *     last "출발" comes when the way there begins)
  * Sent to the student app (and so the kiosk's popups), once each.
@@ -104,7 +103,6 @@ export async function leaveFor(/** @type {string} */ userId, now = Date.now()) {
       if (at(p.go)) await once('go', { title: p.meal ? `${what} · 나갈 시간` : '학원 갈 시간', body: `${hm(b.start)} 시작${p.how ? ` · ${p.how}` : ''}` });
       continue;
     }
-    if (at(p.leave - 5)) await once('soon', { title: `5분 뒤 나가요 · ${what}`, body: `${hm(p.leave)}에 나가요 · ${hm(b.start)} 시작${p.how ? ` · ${p.how}` : ''}` });
     if (at(p.leave)) {
       await once('leave', p.early > 10
         // time to wait before going: the 라운지 or 스퀘어 (the kiosk says the same)
