@@ -126,7 +126,7 @@ export default function Duel() {
   const mine = v?.me?.pending ?? v?.me?.plan ?? null;
   useEffect(() => { if (mine && draft === null) { setDraft(mine.grid); setSeat(mine.seat); } }, [mine, draft]);
   const today = useMemo(() => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), []);
-  if (q.isLoading || !v) return <div className="page du"><div className="page-head"><div><h1>맞짱</h1></div></div></div>;
+  if (q.isLoading || !v) return <div className="page du"><div className="page-head"><div><h1>경쟁</h1></div></div></div>;
   const periods = v.periods ?? [];
   const toggle = (d: string, n: number) => setDraft((g) => {
     const cur = new Set(g?.[d] ?? []);
@@ -137,11 +137,11 @@ export default function Duel() {
   const todays = (v.results ?? []).filter((r) => r.date === today);
   return (
     <div className="page du">
-      <div className="page-head"><div><h1>맞짱</h1></div></div>
+      <div className="page-head"><div><h1>경쟁</h1></div></div>
       {!v.duel && (
         <section className="du-card du-start">
           <Swords size={36} />
-          <h2>맞짱 뜨기</h2>
+          <h2>경쟁 시작</h2>
           <button className="btn btn-primary" onClick={() => act.mutate(() => post<View>('/api/duel'))}>친구 초대 링크 만들기</button>
         </section>
       )}
@@ -252,7 +252,7 @@ export default function Duel() {
             {v.duel.endBy === 'friend' && <p>{v.friend.name}님이 끝내자고 했어요.</p>}
             {v.duel.endBy === 'me'
               ? <button className="btn btn-ghost btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/end/cancel'))}>끝내기 요청 취소</button>
-              : <button className="btn btn-ghost btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/end'))}>{v.duel.endBy === 'friend' ? '끝내기 동의' : '맞짱 끝내기'}</button>}
+              : <button className="btn btn-ghost btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/end'))}>{v.duel.endBy === 'friend' ? '끝내기 동의' : '경쟁 끝내기'}</button>}
           </section>
         </>
       )}
@@ -269,5 +269,5 @@ export function DuelJoin() {
   useEffect(() => {
     post<View>('/api/duel/join', { token }).then((d) => { qc.setQueryData(['duel'], d); nav('/duel', { replace: true }); }).catch((e: Error) => setErr(e.message));
   }, [token, nav, qc]);
-  return <div className="page du"><div className="page-head"><div><h1>맞짱</h1></div></div>{err && <p className="du-card">{err}</p>}</div>;
+  return <div className="page du"><div className="page-head"><div><h1>경쟁</h1></div></div>{err && <p className="du-card">{err}</p>}</div>;
 }
