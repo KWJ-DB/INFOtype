@@ -141,7 +141,10 @@ router.post('/quiz', async (req, res) => {
   if (o.subject) quiz.subject = o.subject;
   const id = uuid();
   await exec(`INSERT INTO quizzes(id,user_id,title,body,subject) VALUES($1,$2,$3,$4,$5)`, [id, req.session.userId, quiz.title, JSON.stringify(quiz), quiz.subject || '']);
-  res.json({ id, ...quiz, created_at: new Date().toISOString() });
+  // about 2 minutes a question, 6 for 서술형, in steps of 10
+  const mins = Math.max(20, Math.min(120, Math.ceil(quiz.questions.reduce((a, q) => a + (q.type === 'essay' ? 6 : q.type === 'short' ? 1.5 : 2), 0) / 10) * 10));
+  const filed = await fileQuiz(req.session.userId, id, `시험지 · ${quiz.title}`, quiz.subject || '', mins).catch((e) => { logger.warn({ err: e.message }, 'quiz filing failed'); return null; });
+  res.json({ id, ...quiz, ...(filed ?? {}), created_at: new Date().toISOString() });
 });
 
 /**
@@ -184,8 +187,35 @@ router.post('/quiz/blank', async (req, res) => {
   const body = { type: 'blank', ...sheet, questions: [] };
   const id = uuid();
   await exec(`INSERT INTO quizzes(id,user_id,title,body,subject) VALUES($1,$2,$3,$4,$5)`, [id, req.session.userId, `백지 · ${sheet.title}`, JSON.stringify(body), sheet.subject || '']);
-  res.json({ id, ...body, title: `백지 · ${sheet.title}`, created_at: new Date().toISOString() });
+  const mins = Math.max(20, Math.min(90, Math.ceil(sheet.blocks.filter((b) => b.kind !== 'heading').length * 2 / 10) * 10));
+  const filed = await fileQuiz(req.session.userId, id, `백지 · ${sheet.title}`, sheet.subject || '', mins).catch((e) => { logger.warn({ err: e.message }, 'blank filing failed'); return null; });
+  res.json({ id, ...body, ...(filed ?? {}), title: `백지 · ${sheet.title}`, created_at: new Date().toISOString() });
 });
+
+/**
+ * A made test becomes something to do: a 자료함 print with its own barcode (printed on the paper, scanned to start
+ * it like any other print) and a 할 일 for today with that print, placed in today's free time.
+ */
+async function fileQuiz(/** @type {string} */ userId, /** @type {string} */ quizId, /** @type {string} */ title, /** @type {string} */ subject, /** @type {number} */ minutes) {
+  const { randomMaterialCode } = await import('./materials.js');
+  const { todayKST } = await import('../lib/dates.js');
+  let code = '';
+  for (let i = 0; i < 30 && !code; i += 1) {
+    const c = randomMaterialCode();
+    const used = await one(`SELECT 1 FROM materials WHERE user_id=$1 AND (code=$2 OR $2=ANY(alt_codes)) UNION ALL SELECT 1 FROM material_folders WHERE user_id=$1 AND code=$2 LIMIT 1`, [userId, c]);
+    if (!used) code = c;
+  }
+  if (!code) return null;
+  const materialId = uuid();
+  await exec(`INSERT INTO materials(id,user_id,kind,code,title,subject,status,note,time_limit_minutes) VALUES($1,$2,'print',$3,$4,$5,'new',$6,$7)`, [materialId, userId, code, title.slice(0, 200), subject.slice(0, 40), `quiz:${quizId}`, minutes]);
+  const taskId = uuid();
+  const today = todayKST();
+  await exec(`INSERT INTO tasks(id,user_id,title,due_date,duration_minutes,category,material_id,material_ids,created_at,updated_at) VALUES($1,$2,$3,$4,$5,'공부',$6,$7,now(),now())`, [taskId, userId, title.slice(0, 200), today, minutes, materialId, [materialId]]);
+  const { autoPlaceTasks } = await import('./tasks.js');
+  await autoPlaceTasks(userId, { from: today, to: today, ids: [taskId], fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'quiz task placing failed'));
+  await exec(`UPDATE quizzes SET body = body || jsonb_build_object('code', $2::text, 'material_id', $3::text, 'task_id', $4::text) WHERE id=$1`, [quizId, code, materialId, taskId]);
+  return { code, material_id: materialId, task_id: taskId };
+}
 
 router.get('/quizzes', async (req, res) => {
   res.json(await many(`SELECT id, title, subject, CASE WHEN body->>'type' = 'blank' THEN 0 ELSE jsonb_array_length(body->'questions') END AS n, body->>'type' AS type, created_at FROM quizzes WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [req.session.userId]));

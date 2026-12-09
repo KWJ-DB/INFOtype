@@ -34,6 +34,14 @@ test('시험지: photos → Gemini → a test kept and listed', async () => {
   assert.equal(list.data.length, 1);
   assert.equal((await c.get(`/api/quizzes/${r.data.id}`)).data.title, '광합성 응용');
   assert.ok(r.data.questions[0].svg.startsWith('<svg'), 'a drawing kept');
+  // filed: a 자료함 print with a barcode and a 할 일 for today with it
+  assert.ok(r.data.code, 'barcode');
+  const mat = await pool.query(`SELECT code, title FROM materials WHERE id=$1`, [r.data.material_id]);
+  assert.equal(mat.rows[0].code, r.data.code);
+  const task = await pool.query(`SELECT title, material_id FROM tasks WHERE id=$1`, [r.data.task_id]);
+  assert.equal(task.rows[0].material_id, r.data.material_id);
+  assert.match(task.rows[0].title, /시험지/);
+  assert.equal((await c.get(`/api/quizzes/${r.data.id}`)).data.code, r.data.code);
   assert.equal(r.data.questions[1].svg, undefined, 'a script dropped');
   // the subject adds up: a review test with no new photos uses what was learnt before
   assert.equal((await c.post('/api/quiz', { images: [], subject: '물리학' })).status, 400);

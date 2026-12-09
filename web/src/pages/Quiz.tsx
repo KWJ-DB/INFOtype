@@ -7,11 +7,30 @@ import { useToast } from '../components/ui';
 
 type Q = { type: 'mc' | 'short' | 'essay'; q: string; svg?: string; choices?: string[]; answer: number | string; rubric?: string[]; points?: number; explain: string; concept: string };
 type Block = { kind: 'heading' | 'blank' | 'table' | 'figure'; level?: number; text?: string; label?: string; hint?: string; lines?: number; headers?: string[]; rows?: string[][]; svg?: string; answer?: unknown };
-type Quiz = { id: string; type?: 'blank'; title: string; subject: string; concepts: string[]; summary?: string[]; questions: Q[]; blocks?: Block[]; created_at: string };
+type Quiz = { id: string; type?: 'blank'; code?: string; title: string; subject: string; concepts: string[]; summary?: string[]; questions: Q[]; blocks?: Block[]; created_at: string };
 type Item = { id: string; title: string; subject: string; n: number; type?: string | null; created_at: string };
 const MARK = ['①', '②', '③', '④', '⑤'];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const para = (s: string) => esc(s).replace(/\n/g, '<br>');
+
+/** The print's barcode (Code 128) as SVG markup, the same kind as the 자료함 labels: scanned to start the test. */
+async function barcodeSvg(code: string | undefined) {
+  if (!code) return '';
+  const { default: JsBarcode } = await import('jsbarcode');
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  JsBarcode(el, code, { format: 'CODE128', height: 40, width: 1.6, margin: 0, displayValue: false, background: '#ffffff', lineColor: '#000' });
+  return `<div class="bc">${el.outerHTML}<span>${code}</span></div>`;
+}
+const BC_CSS = '.bc { display: inline-grid; justify-items: center; gap: 1px; } .bc svg { height: 11mm; width: auto; } .bc span { font: 700 7.5pt monospace; letter-spacing: .08em; }';
+
+/** A window opened at once (still inside the tap), written when the barcode is ready. */
+function openPrint(make: () => Promise<string>) {
+  const w = window.open('', '_blank');
+  if (!w) return false;
+  w.document.open(); w.document.write('<!doctype html><title>인쇄 준비</title>'); 
+  void make().then((html) => { w.document.open(); w.document.write(html); w.document.close(); });
+  return true;
+}
 
 /** A photo made small enough to send (long side 1600 px, JPEG). */
 async function shrink(file: File): Promise<string> {
@@ -32,6 +51,10 @@ const perRow = (cs: string[]) => { const m = Math.max(...cs.map((c) => c.length)
  * 명조 type, the page number at the foot; the answer key on its own pages.
  */
 function printQuiz(z: Quiz, withKey: boolean) {
+  return openPrint(async () => quizHtml(z, withKey, await barcodeSvg(z.code)));
+}
+
+function quizHtml(z: Quiz, withKey: boolean, bc: string) {
   const n = (i: number) => i + 1;
   const stem = (q: Q) => q.q.split(/\n\s*<보기>\s*\n/);
   const body = z.questions.map((q, i) => {
@@ -86,6 +109,7 @@ function printQuiz(z: Quiz, withKey: boolean) {
     .fig { margin: 6px 0 8px; text-align: center; } .fig svg { max-width: 100%; height: auto; max-height: 62mm; }
     .ans { margin: 8px 0 0 4px; } .ans span { display: inline-block; width: 70%; border-bottom: 1px solid #000; }
     .box { border: 1px solid #000; height: 52mm; margin: 6px 0 0 4px; }
+    ${BC_CSS} .who .bc { justify-self: end; margin-bottom: 2px; }
     .end { text-align: center; font-family: 'Noto Sans KR', sans-serif; font-weight: 700; margin-top: 8px; column-span: all; }
     .key { break-before: page; } .key h2 { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; font-size: 15pt; text-align: center; margin: 0 0 6px; }
     .fast { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 9.5pt; text-align: center; } .fast th, .fast td { border: 1px solid #000; padding: 2px 0; } .fast th { background: #eee; font-family: 'Noto Sans KR', sans-serif; }
@@ -98,7 +122,7 @@ function printQuiz(z: Quiz, withKey: boolean) {
       <div class="row">
         <div class="gyo">${gyo ? `제 ${gyo} 교시` : '모의고사'}</div>
         <div class="subj">${esc(z.subject || z.title)}</div>
-        <div class="who"><div>성명 <span></span></div><div>수험 번호 <span class="num"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></div></div>
+        <div class="who">${bc}<div>성명 <span></span></div><div>수험 번호 <span class="num"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></div></div>
       </div>
     </div>
     <hr class="rule">
@@ -106,14 +130,15 @@ function printQuiz(z: Quiz, withKey: boolean) {
     ${withKey ? `<div class="key"><h2>정답 및 해설</h2><p style="text-align:center;margin:0 0 8px">${esc(z.title)}${total ? ` · ${total}점 만점` : ''}</p>${grid}<div class="keys">${key}</div>${z.summary?.length ? `<h2 class="sumh">암기 정리</h2><ul class="sum">${z.summary.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
     <script>document.fonts && document.fonts.ready.then(() => setTimeout(() => window.print(), 200)); if (!document.fonts) window.onload = () => setTimeout(() => window.print(), 400);</script>
   </body></html>`;
-  const w = window.open('', '_blank');
-  if (!w) return false;
-  w.document.open(); w.document.write(html); w.document.close();
-  return true;
+  return html;
 }
 
 /** 백지 테스트 as an A4 sheet: the outline with empty lines, boxes and tables; the filled-in key on its own pages. */
 function printBlank(z: Quiz, withKey: boolean) {
+  return openPrint(async () => blankHtml(z, withKey, await barcodeSvg(z.code)));
+}
+
+function blankHtml(z: Quiz, withKey: boolean, bc: string) {
   const ans = (a: unknown) => (Array.isArray(a) ? '' : esc(String(a ?? '')).replace(/\n/g, '<br>'));
   const block = (b: Block, key: boolean) => {
     if (b.kind === 'heading') return `<h${(b.level ?? 1) + 1}>${esc(b.text ?? '')}</h${(b.level ?? 1) + 1}>`;
@@ -137,17 +162,15 @@ function printBlank(z: Quiz, withKey: boolean) {
     table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; break-inside: avoid; } th, td { border: 1px solid #000; padding: 6px; height: 12mm; vertical-align: top; } th { background: #f0f0f0; font-family: 'Noto Sans KR', sans-serif; font-size: 9.5pt; }
     figure { margin: 8px 0 12px; text-align: center; break-inside: avoid; } figure svg { max-width: 100%; max-height: 70mm; height: auto; } figcaption { font-size: 9pt; } .empty { border: 1px solid #000; height: 60mm; }
     .a { font-weight: 400 !important; color: #000; background: #f4f4f4; padding: 4px 6px; margin: 2px 0 0 4px !important; }
+    ${BC_CSS} .who { text-align: right; }
     .key { break-before: page; } .key > h1 { text-align: center; margin-bottom: 8px; }
   </style></head><body>
-    <header><h1>${esc(z.title)}</h1><div class="who">날짜<span></span> 이름<span></span></div></header>
+    <header><h1>${esc(z.title)}</h1><div class="who">${bc}<br>날짜<span></span> 이름<span></span></div></header>
     ${(z.blocks ?? []).map((b) => block(b, false)).join('')}
     ${withKey ? `<div class="key"><h1>채점용 원본</h1>${(z.blocks ?? []).map((b) => block(b, true)).join('')}</div>` : ''}
     <script>document.fonts && document.fonts.ready.then(() => setTimeout(() => window.print(), 200));</script>
   </body></html>`;
-  const w = window.open('', '_blank');
-  if (!w) return false;
-  w.document.open(); w.document.write(html); w.document.close();
-  return true;
+  return html;
 }
 
 export default function QuizPage() {
