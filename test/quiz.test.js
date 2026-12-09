@@ -22,7 +22,7 @@ test('시험지: photos → Gemini → a test kept and listed', async () => {
     if (String(url).includes('generativelanguage.googleapis.com')) {
       sentBody = JSON.parse(opts.body);
       if (sentBody.contents[0].parts.at(-1).text.includes('백지 테스트를 만들 거야')) {
-        const sheet = { title: '광합성', subject: '생명과학', concepts: ['명반응'], pages: [{ image: 1, boxes: [[100, 100, 150, 400], [300, 120, 340, 500]] }] };
+        const sheet = { title: '광합성', subject: '생명과학', concepts: ['명반응'], pages: [{ image: 1, frame: '<svg viewBox="0 0 1000 500" xmlns="http://www.w3.org/2000/svg"><line x1="0" y1="100" x2="1000" y2="100" stroke="#000" stroke-width="3"/></svg>', boxes: [[100, 100, 150, 400], [300, 120, 340, 500]] }] };
         return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(sheet) }] } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
       }
       const quiz = { title: '광합성 응용', subject: '생명과학', concepts: ['명반응'], questions: [
@@ -65,5 +65,6 @@ test('시험지: photos → Gemini → a test kept and listed', async () => {
   assert.equal(blank.data.type, 'blank');
   assert.equal(blank.data.pages[0].boxes.length, 2);
   assert.ok(blank.data.pages[0].image.startsWith('data:image/jpeg'), 'the photo itself kept');
+  assert.match(blank.data.pages[0].frame, /<line/, 'the AI frame kept');
   assert.ok((await c.get('/api/quizzes')).data.some((x) => x.type === 'blank'));
 });

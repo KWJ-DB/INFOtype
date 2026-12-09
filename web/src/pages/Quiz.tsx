@@ -7,7 +7,7 @@ import { useToast } from '../components/ui';
 
 type Q = { type: 'mc' | 'short' | 'essay'; q: string; svg?: string; choices?: string[]; answer: number | string; rubric?: string[]; points?: number; explain: string; concept: string };
 type Block = { kind: 'heading' | 'blank' | 'table' | 'figure'; level?: number; text?: string; label?: string; hint?: string; lines?: number; headers?: string[]; rows?: string[][]; svg?: string; answer?: unknown };
-type Page = { image: string; boxes: number[][]; board?: number[][] | null };
+type Page = { image: string; boxes: number[][]; board?: number[][] | null; frame?: string | null };
 type Quiz = { id: string; type?: 'blank'; code?: string; pages?: Page[]; title: string; subject: string; concepts: string[]; summary?: string[]; questions: Q[]; blocks?: Block[]; created_at: string };
 type Item = { id: string; title: string; subject: string; n: number; type?: string | null; created_at: string };
 const MARK = ['①', '②', '③', '④', '⑤'];
@@ -314,24 +314,36 @@ async function straighten(src: string, board: number[][] | null | undefined): Pr
  * do not count) drawn black on white; the rest white.
  */
 async function frame(p: Page): Promise<string> {
+  // the AI's own clean redrawing (보정한 백지 양식) when it gave one; otherwise worked out from the photo below
+  if (p.frame) return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.frame.replace(/<svg\b/, '<svg style="background:#fff"'))}`;
   const c = await straighten(await wipe(p), p.board);
   const W = c.width, H = c.height;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   const im = g.getImageData(0, 0, W, H), d = im.data;
-  const L = new Float32Array(W * H);
+  // chalk of any colour (white, yellow, pink, green, blue) on a board, or ink on paper: a pixel counts when its colour
+  // is far from the board's colour around it (the average over a wide box), not only when it is lighter or darker
+  const N = W * H;
+  const ch = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
   let sum = 0;
-  for (let i = 0; i < W * H; i++) { L[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; sum += L[i]; }
-  const dark = sum / (W * H) < 110;
-  // local average by an integral image (a box about 1/25 of the long side)
-  const S = new Float64Array((W + 1) * (H + 1));
-  for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += L[y * W + x]; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + row; } }
-  const R = Math.max(8, Math.round(Math.max(W, H) / 25));
+  for (let i = 0; i < N; i++) { ch[0][i] = d[i * 4]; ch[1][i] = d[i * 4 + 1]; ch[2][i] = d[i * 4 + 2]; sum += d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; }
+  const dark = sum / N < 110;
+  const R = Math.max(8, Math.round(Math.max(W, H) / 30));
+  const integ = (a: Float32Array) => {
+    const S = new Float64Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += a[y * W + x]; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + row; } }
+    return S;
+  };
+  const S = ch.map(integ);
+  const box = (Sx: Float64Array, x0: number, y0: number, x1: number, y1: number) => Sx[y1 * (W + 1) + x1] - Sx[y0 * (W + 1) + x1] - Sx[y1 * (W + 1) + x0] + Sx[y0 * (W + 1) + x0];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1), y0 = Math.max(0, y - R), y1 = Math.min(H, y + R + 1);
-    const avg = (S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0));
-    const v = L[y * W + x];
-    const ink = dark ? v - avg > 16 : avg - v > 18;
-    const o = (y * W + x) * 4;
+    const n = (x1 - x0) * (y1 - y0), i = y * W + x;
+    const dr = ch[0][i] - box(S[0], x0, y0, x1, y1) / n, dg = ch[1][i] - box(S[1], x0, y0, x1, y1) / n, db = ch[2][i] - box(S[2], x0, y0, x1, y1) / n;
+    const lift = dr * 0.3 + dg * 0.59 + db * 0.11;
+    const far = Math.sqrt(dr * dr + dg * dg + db * db);
+    // on a board, chalk is lighter than the board (or a strongly different colour); on paper, ink is darker
+    const ink = dark ? (lift > 14 || (far > 38 && lift > -4)) : (lift < -16 || (far > 45 && lift < 4));
+    const o = i * 4;
     d[o] = d[o + 1] = d[o + 2] = ink ? 0 : 255;
   }
   // the board's own edge (and any wall caught at the corners): a thin margin all round is left white
@@ -345,6 +357,32 @@ async function frame(p: Page): Promise<string> {
     if (!inkAt[i]) continue;
     const nb = inkAt[i - 1] + inkAt[i + 1] + inkAt[i - W] + inkAt[i + W] + inkAt[i - W - 1] + inkAt[i - W + 1] + inkAt[i + W - 1] + inkAt[i + W + 1];
     if (nb < 3) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
+  }
+  // what is left, piece by piece (connected strokes): small pieces are letters and marks (the writing the AI missed)
+  // and go; solid patches (an eraser, a sticker, the tray) go; long strokes (table lines, brackets, arrows) stay
+  const lab = new Int32Array(N).fill(-1);
+  const stack = new Int32Array(N);
+  const big = Math.max(W, H) * 0.045;
+  for (let start = 0; start < N; start++) {
+    if (d[start * 4] !== 0 || lab[start] !== -1) continue;
+    let top = 0, count = 0, minx = W, maxx = 0, miny = H, maxy = 0;
+    stack[top++] = start; lab[start] = start;
+    const members: number[] = [];
+    while (top) {
+      const i = stack[--top]; members.push(i); count++;
+      const x = i % W, y = (i / W) | 0;
+      if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (d[j * 4] === 0 && lab[j] === -1) { lab[j] = start; stack[top++] = j; }
+      }
+    }
+    const bw = maxx - minx + 1, bh = maxy - miny + 1;
+    const small = Math.max(bw, bh) < big;
+    const solid = count > 300 && count / (bw * bh) > 0.4;
+    if (small || solid) for (const i of members) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
   }
   g.putImageData(im, 0, 0);
   return c.toDataURL('image/png');

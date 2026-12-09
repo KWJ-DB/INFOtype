@@ -191,6 +191,13 @@ const zBlank = z.object({
   })).min(1).max(200),
 });
 
+/** The AI's clean redrawing of a board's frame: only drawing elements, no text, nothing that runs or links. */
+function frameSvg(/** @type {string | undefined} */ svg) {
+  const ok = cleanSvg(svg);
+  if (!ok || /<text\b/i.test(ok) || !/<(line|polyline|path|rect|circle|ellipse)\b/i.test(ok)) return null;
+  return ok;
+}
+
 /** 백지 테스트: where every piece of writing sits in each photo, so it alone can be wiped from the photo. */
 const ERASE_PROMPT = (/** @type {number} */ n) => `첨부한 사진 ${n}장은 학생의 개념 필기야 (공책·칠판·화이트보드). 백지 테스트를 만들 거야: 사진은 그대로 두고 글자만 지워서, 학생이 그 자리에 기억으로 다시 써 넣게.
 각 사진에서 글자(손글씨·인쇄 글자·숫자·기호·수식, 한 단어나 한 줄 단위)가 있는 자리를 모두 찾아서 상자로 알려 줘.
@@ -198,12 +205,17 @@ const ERASE_PROMPT = (/** @type {number} */ n) => `첨부한 사진 ${n}장은 �
 - 상자는 글자에 딱 맞게, 글자 하나도 삐져나오지 않게. 줄마다 따로.
 - 좌표는 [ymin, xmin, ymax, xmax], 사진 크기를 0~1000으로 본 정수.
 - 칠판·화이트보드·공책 페이지 자체의 네 모서리를 "board"로 알려 줘: [[x,y] 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래], 0~1000. 칠판 틀(테두리)은 빼고 필기가 있는 판 안쪽만.
+- 그리고 "frame"에 그 판을 반듯하게 편 모습으로, 글자를 뺀 틀만 깨끗한 SVG로 다시 그려 줘 (보정한 백지 양식):
+  · <svg viewBox="0 0 1000 H" xmlns="http://www.w3.org/2000/svg">, H = round(1000 × 판의 실제 세로/가로 비율).
+  · 분필 색과 상관없이 글자가 아닌 것은 전부: 표·칸을 나누는 선, 세로·가로 구분선, 괄호·중괄호({), 화살표(머리 포함), 글자를 두른 동그라미·네모, 도식·그림(지도, 그래프, 구조도)의 선.
+  · 원래 위치와 크기 그대로. 손으로 그은 삐뚤삐뚤한 선은 곧게 정리해.
+  · 글자(text 요소)는 절대 넣지 마. line, polyline, path, rect, circle, ellipse만, stroke="#000" stroke-width="3" fill="none".
 JSON 하나만 출력해. 설명, 코드 블록 표시 없이:
-{"title":"필기 제목","subject":"과목","concepts":["필기의 핵심 개념", ...],"pages":[{"image":1,"board":[[x,y],[x,y],[x,y],[x,y]],"boxes":[[ymin,xmin,ymax,xmax], ...]}, ...]}`;
+{"title":"필기 제목","subject":"과목","concepts":["필기의 핵심 개념", ...],"pages":[{"image":1,"board":[[x,y],[x,y],[x,y],[x,y]],"frame":"<svg …>…</svg>","boxes":[[ymin,xmin,ymax,xmax], ...]}, ...]}`;
 const zErase = z.object({
   title: z.string().max(120), subject: z.string().max(40).optional().default(''),
   concepts: z.array(z.string().max(200)).max(80).default([]),
-  pages: z.array(z.object({ image: z.number().int().min(1).max(8), board: z.array(z.array(z.number().min(0).max(1000)).length(2)).length(4).optional(), boxes: z.array(z.array(z.number().min(0).max(1000)).length(4)).max(2000) })).max(8),
+  pages: z.array(z.object({ image: z.number().int().min(1).max(8), board: z.array(z.array(z.number().min(0).max(1000)).length(2)).length(4).optional(), frame: z.string().max(200000).optional(), boxes: z.array(z.array(z.number().min(0).max(1000)).length(4)).max(2000) })).max(8),
 });
 
 /** @param {{ body: any, session: { userId: string } }} req */
@@ -216,7 +228,7 @@ async function makeBlank(req) {
   let found;
   try { found = zErase.parse(JSON.parse(json)); } catch (e) { logger.warn({ err: /** @type {Error} */ (e).message }, 'blank parse failed'); throw upstream('백지 테스트지를 읽지 못했어요. 한 번 더 해 주세요.'); }
   // the photo itself, as it was, with where its writing is: the page wipes those spots and keeps everything else
-  const pages = o.images.map((image, i) => { const f = found.pages.find((p) => p.image === i + 1); return { image, board: f?.board ?? null, boxes: (f?.boxes ?? []).filter((x) => x[2] > x[0] && x[3] > x[1]) }; });
+  const pages = o.images.map((image, i) => { const f = found.pages.find((p) => p.image === i + 1); return { image, board: f?.board ?? null, frame: frameSvg(f?.frame), boxes: (f?.boxes ?? []).filter((x) => x[2] > x[0] && x[3] > x[1]) }; });
   const body = { type: 'blank', title: found.title, subject: found.subject, pages, questions: [], concepts: found.concepts };
   const id = uuid();
   await exec(`INSERT INTO quizzes(id,user_id,title,body,subject) VALUES($1,$2,$3,$4,$5)`, [id, req.session.userId, `백지 · ${found.title}`, JSON.stringify(body), found.subject || '']);
