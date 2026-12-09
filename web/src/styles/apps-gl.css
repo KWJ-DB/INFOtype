@@ -437,3 +437,4 @@ html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .p
 .qz .qz-ln { margin-top: 4px; border-left: 2px solid var(--ink); background: repeating-linear-gradient(to bottom, transparent 0, transparent 27px, var(--line) 27px, var(--line) 28px); }
 .qz .qz-blank table { border-collapse: collapse; width: 100%; } .qz .qz-blank th, .qz .qz-blank td { border: 1px solid var(--line); padding: 8px; height: 40px; text-align: left; }
 .qz .qz-blank figure { margin: 0; }
+.qz .qz-fail { margin: 0; color: var(--app-x, #e0473c); font-weight: 700; }

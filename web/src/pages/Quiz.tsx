@@ -189,10 +189,22 @@ function QuizMake() {
   const groups = subjects.map((sj) => ({ sj, items: (list.data ?? []).filter((x) => x.subject === sj) })).concat((list.data ?? []).some((x) => !x.subject) ? [{ sj: '', items: (list.data ?? []).filter((x) => !x.subject) }] : []);
   // the notes alone: subject, how many and how hard are the model's call
   const [mode, setMode] = useState<'quiz' | 'blank'>('quiz');
+  const [fail, setFail] = useState('');
   const make = useMutation({
-    mutationFn: (body: { images: string[]; subject?: string; blank?: boolean }) => (body.blank ? post<Quiz>('/api/quiz/blank', { images: body.images }) : post<Quiz>('/api/quiz', { images: body.images, subject: body.subject })),
+    // started as a job, then asked every 3 seconds (it takes a minute or two)
+    mutationFn: async (body: { images: string[]; subject?: string; blank?: boolean }) => {
+      setFail('');
+      const { job } = await (body.blank ? post<{ job: string }>('/api/quiz/blank', { images: body.images }) : post<{ job: string }>('/api/quiz', { images: body.images, subject: body.subject }));
+      for (let i = 0; i < 200; i += 1) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const j = await get<{ status: string; result: Quiz | null; error: string | null }>(`/api/quiz/jobs/${job}`);
+        if (j.status === 'done' && j.result) return j.result;
+        if (j.status === 'error') throw new Error(j.error || '시험지를 만들지 못했어요.');
+      }
+      throw new Error('너무 오래 걸려요. 다시 해 주세요.');
+    },
     onSuccess: (z) => { setPics([]); qc.invalidateQueries({ queryKey: ['quizzes'] }); nav(`/quiz/${z.id}`); },
-    onError: (e: Error) => toast(e.message),
+    onError: (e: Error) => { setFail(e.message); toast(e.message); },
   });
   const pick = async (fs: FileList | null) => {
     if (!fs?.length) return;
@@ -216,6 +228,7 @@ function QuizMake() {
             <button className="qz-drop" onClick={() => { setMode('blank'); file.current?.click(); }}><FileText size={34} /><b>백지 테스트</b></button>
           </div>
         )}
+        {fail && !make.isPending && <p className="qz-fail" role="alert">{fail}</p>}
         <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} />
         {subjects.length > 0 && !make.isPending && (
           <div className="qz-subs" aria-label="누적 복습">

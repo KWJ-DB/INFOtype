@@ -116,7 +116,8 @@ async function pastOf(/** @type {string} */ userId, /** @type {string} */ subjec
   return out.slice(0, 160);
 }
 
-router.post('/quiz', async (req, res) => {
+/** @param {{ body: any, session: { userId: string } }} req */
+async function makeQuiz(req) {
   const o = zMake.parse(req.body ?? {});
   if (o.mc != null && o.mc + (o.short ?? 0) + (o.essay ?? 0) === 0) throw badRequest('문제 수를 정해 주세요.');
   const past = await pastOf(req.session.userId, o.subject);
@@ -144,8 +145,8 @@ router.post('/quiz', async (req, res) => {
   // about 2 minutes a question, 6 for 서술형, in steps of 10
   const mins = Math.max(20, Math.min(120, Math.ceil(quiz.questions.reduce((a, q) => a + (q.type === 'essay' ? 6 : q.type === 'short' ? 1.5 : 2), 0) / 10) * 10));
   const filed = await fileQuiz(req.session.userId, id, `시험지 · ${quiz.title}`, quiz.subject || '', mins).catch((e) => { logger.warn({ err: e.message }, 'quiz filing failed'); return null; });
-  res.json({ id, ...quiz, ...(filed ?? {}), created_at: new Date().toISOString() });
-});
+  return { id, ...quiz, ...(filed ?? {}), created_at: new Date().toISOString() };
+}
 
 /**
  * 백지 테스트: the notes' own outline (headings, boxes, tables, figures, numbered points) with every piece of content
@@ -175,7 +176,8 @@ const zBlank = z.object({
   })).min(1).max(200),
 });
 
-router.post('/quiz/blank', async (req, res) => {
+/** @param {{ body: any, session: { userId: string } }} req */
+async function makeBlank(req) {
   const o = z.object({ images: z.array(z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/)).min(1).max(8) }).parse(req.body ?? {});
   const today = await one(`SELECT count(*)::int AS n FROM quizzes WHERE user_id=$1 AND created_at > now() - interval '1 day'`, [req.session.userId]);
   if ((today?.n ?? 0) >= 30) throw badRequest('오늘은 30장까지 만들 수 있어요.');
@@ -189,8 +191,8 @@ router.post('/quiz/blank', async (req, res) => {
   await exec(`INSERT INTO quizzes(id,user_id,title,body,subject) VALUES($1,$2,$3,$4,$5)`, [id, req.session.userId, `백지 · ${sheet.title}`, JSON.stringify(body), sheet.subject || '']);
   const mins = Math.max(20, Math.min(90, Math.ceil(sheet.blocks.filter((b) => b.kind !== 'heading').length * 2 / 10) * 10));
   const filed = await fileQuiz(req.session.userId, id, `백지 · ${sheet.title}`, sheet.subject || '', mins).catch((e) => { logger.warn({ err: e.message }, 'blank filing failed'); return null; });
-  res.json({ id, ...body, ...(filed ?? {}), title: `백지 · ${sheet.title}`, created_at: new Date().toISOString() });
-});
+  return { id, ...body, ...(filed ?? {}), title: `백지 · ${sheet.title}`, created_at: new Date().toISOString() };
+}
 
 /**
  * A made test becomes something to do: a 자료함 print with its own barcode (printed on the paper, scanned to start
@@ -217,6 +219,38 @@ async function fileQuiz(/** @type {string} */ userId, /** @type {string} */ quiz
   await exec(`UPDATE quizzes SET body = body || jsonb_build_object('code', $2::text, 'material_id', $3::text, 'task_id', $4::text) WHERE id=$1`, [quizId, code, materialId, taskId]);
   return { code, material_id: materialId, task_id: taskId };
 }
+
+/**
+ * Making takes a minute or two (longer than the web proxy waits), so it runs as a job: the request answers at once
+ * with a job id, and the page asks how it is going until the test is there or the reason it could not be made.
+ */
+/** @type {Map<string, { userId: string, at: number, status: 'running' | 'done' | 'error', result?: any, error?: string }>} */
+const jobs = new Map();
+function startJob(/** @type {import('express').Request} */ req, /** @type {(r: any) => Promise<any>} */ make) {
+  const id = uuid();
+  const userId = req.session.userId;
+  for (const [k, j] of jobs) if (Date.now() - j.at > 60 * 60_000) jobs.delete(k);
+  jobs.set(id, { userId, at: Date.now(), status: 'running' });
+  void make({ body: req.body, session: { userId } })
+    .then((result) => jobs.set(id, { userId, at: Date.now(), status: 'done', result }))
+    .catch((e) => { if (!e?.status) logger.warn({ err: e?.message }, 'quiz job failed'); jobs.set(id, { userId, at: Date.now(), status: 'error', error: e?.status ? String(e.message) : '시험지를 만들지 못했어요. 잠시 뒤에 다시 해 주세요.' }); });
+  return id;
+}
+router.post('/quiz', async (req, res) => {
+  zMake.parse(req.body ?? {});
+  if (!process.env.GEMINI_API_KEY && !process.env.ANTHROPIC_API_KEY) throw badRequest('서버에 GEMINI_API_KEY가 아직 없어요. Google AI Studio에서 무료 키를 받아 Render 환경 변수에 넣어 주세요.');
+  res.status(202).json({ job: startJob(req, makeQuiz) });
+});
+router.post('/quiz/blank', async (req, res) => {
+  if (!process.env.GEMINI_API_KEY && !process.env.ANTHROPIC_API_KEY) throw badRequest('서버에 GEMINI_API_KEY가 아직 없어요. Google AI Studio에서 무료 키를 받아 Render 환경 변수에 넣어 주세요.');
+  res.status(202).json({ job: startJob(req, makeBlank) });
+});
+router.get('/quiz/jobs/:id', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const j = jobs.get(req.params.id);
+  if (!j || j.userId !== req.session.userId) throw notFound('만들던 시험지를 찾지 못했어요. 다시 만들어 주세요.');
+  res.json({ status: j.status, result: j.result ?? null, error: j.error ?? null });
+});
 
 router.get('/quizzes', async (req, res) => {
   res.json(await many(`SELECT id, title, subject, CASE WHEN body->>'type' = 'blank' THEN 0 ELSE jsonb_array_length(body->'questions') END AS n, body->>'type' AS type, created_at FROM quizzes WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [req.session.userId]));

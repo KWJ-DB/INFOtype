@@ -5,10 +5,17 @@ let server, base;
 const realFetch = globalThis.fetch;
 before(async () => { await resetDatabase(); ({ server, base } = await startServer()); });
 after(async () => { globalThis.fetch = realFetch; delete process.env.GEMINI_API_KEY; server.close(); await pool.end(); });
+async function made(c, path, body) {
+  const r = await c.post(path, body);
+  if (r.status !== 202) return r;
+  for (let i = 0; i < 50; i += 1) { await new Promise((ok) => setTimeout(ok, 50)); const j = await c.get(`/api/quiz/jobs/${r.data.job}`); if (j.data.status === 'done') return { status: 200, data: j.data.result }; if (j.data.status === 'error') return { status: 400, data: j.data }; }
+  return { status: 504 };
+}
+
 test('시험지: photos → Gemini → a test kept and listed', async () => {
   const c = new Client(base); await c.login();
   const img = 'data:image/jpeg;base64,' + Buffer.from('x').toString('base64');
-  assert.equal((await c.post('/api/quiz', { images: [img] })).status, 400, 'no key yet');
+  assert.equal((await made(c, '/api/quiz', { images: [img] })).status, 400, 'no key yet');
   process.env.GEMINI_API_KEY = 'test-key';
   let sentBody = null;
   globalThis.fetch = async (url, opts) => {
@@ -26,7 +33,7 @@ test('시험지: photos → Gemini → a test kept and listed', async () => {
     }
     return realFetch(url, opts);
   };
-  const r = await c.post('/api/quiz', { images: [img], subject: '생명과학', mc: 1, short: 0, essay: 1 });
+  const r = await made(c, '/api/quiz', { images: [img], subject: '생명과학', mc: 1, short: 0, essay: 1 });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.questions[0].type, 'mc', 'objective first');
   assert.equal(sentBody.contents[0].parts[0].inline_data.mime_type, 'image/jpeg');
@@ -44,16 +51,16 @@ test('시험지: photos → Gemini → a test kept and listed', async () => {
   assert.equal((await c.get(`/api/quizzes/${r.data.id}`)).data.code, r.data.code);
   assert.equal(r.data.questions[1].svg, undefined, 'a script dropped');
   // the subject adds up: a review test with no new photos uses what was learnt before
-  assert.equal((await c.post('/api/quiz', { images: [], subject: '물리학' })).status, 400);
-  const again = await c.post('/api/quiz', { images: [], subject: '생명과학', mc: 1, short: 0, essay: 0 });
+  assert.equal((await made(c, '/api/quiz', { images: [], subject: '물리학' })).status, 400);
+  const again = await made(c, '/api/quiz', { images: [], subject: '생명과학', mc: 1, short: 0, essay: 0 });
   assert.equal(again.status, 200);
   assert.match(sentBody.contents[0].parts.at(-1).text, /누적 개념[\s\S]*명반응/);
   // notes alone, nothing else chosen: the model decides how many and how hard
-  const auto = await c.post('/api/quiz', { images: [img] });
+  const auto = await made(c, '/api/quiz', { images: [img] });
   assert.equal(auto.status, 200);
   assert.match(sentBody.contents[0].parts.at(-1).text, /네가 정해/);
   // 백지 테스트: the outline kept, the content as the key
-  const blank = await c.post('/api/quiz/blank', { images: [img] });
+  const blank = await made(c, '/api/quiz/blank', { images: [img] });
   assert.equal(blank.status, 200, JSON.stringify(blank.data));
   assert.equal(blank.data.type, 'blank');
   assert.equal(blank.data.blocks[1].answer, '틸라코이드');
