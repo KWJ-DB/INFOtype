@@ -262,10 +262,13 @@ export default function Kiosk() {
   // 나갈 일: a 학원, or a 밥 약속 (밥·식사·약속 in a plan's name)
   const academyNext = blocks.filter((b) => b.kind !== 'task' && (b.category === '학원' || ((b.kind === 'change' || b.kind === 'recurring') && /밥|식사|약속/.test(b.title))) && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 180).sort((a, b) => a.start! - b.start!)[0];
   const outingIsMeal = Boolean(academyNext && academyNext.category !== '학원');
-  const whereK = useQuery({ queryKey: ['kiosk-where'], queryFn: () => get<{ place: string; seat: string; home: string; zone?: string; assigned?: boolean } | null>('/api/kiosk/where'), refetchInterval: 15_000, staleTime: 10_000 });
+  // waiting for 복귀 (a face, no 그린램프 seat yet): asked every 5 seconds, each time with a fresh look at 그린램프
+  const [waitBack, setWaitBack] = useState(false);
+  const whereK = useQuery({ queryKey: ['kiosk-where', waitBack], queryFn: () => get<{ place: string; seat: string; home: string; zone?: string; assigned?: boolean } | null>(`/api/kiosk/where${waitBack ? '?fresh=1' : ''}`), refetchInterval: waitBack ? 5_000 : 15_000, staleTime: waitBack ? 0 : 10_000 });
   // a seat given by 그린램프 is needed for anything: without it the screen stays dark and nothing is 착석
   const glIn = import.meta.env.VITE_DEMO === '1' || Boolean(whereK.data?.assigned ?? whereK.data?.seat);
   const meAtRef2 = useRef(0);
+  useEffect(() => { setWaitBack(!glIn && Date.now() - meAtRef2.current < 60_000); }, [glIn, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const glInRef = useRef(glIn);
   glInRef.current = glIn;
   // the seat taken back (퇴실): dark once nobody has been in front for a minute (never on a passing glitch while the face is there)

@@ -233,9 +233,15 @@ router.get('/kiosk/weather', async (_req, res) => {
 });
 
 /* where the student is in the 독서실 now (그린램프 seat + the kiosk) */
+/** last fresh 그린램프 look asked by a kiosk waiting for 복귀, per student (at most one every 10 seconds) */
+const freshAt = new Map();
 router.get('/kiosk/where', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const { whereNow, glSeatNow } = await import('../lib/greenlamp.js');
+  const { whereNow, glSeatNow, syncGreenlamp } = await import('../lib/greenlamp.js');
+  if (req.query.fresh && Date.now() - (freshAt.get(req.session.userId) ?? 0) >= 10_000) {
+    freshAt.set(req.session.userId, Date.now());
+    await Promise.race([syncGreenlamp(req.session.userId).catch(() => null), new Promise((r) => setTimeout(r, 8000))]);
+  }
   const [w, assigned] = await Promise.all([whereNow(req.session.userId), glSeatNow(req.session.userId).catch(() => false)]);
   res.json(w ? { ...w, assigned } : w);
 });
