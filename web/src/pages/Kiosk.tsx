@@ -933,8 +933,9 @@ export default function Kiosk() {
     const gap = Date.now() - meAt;
     // A brief face-detection gap is tolerated, but desk/ambient motion cannot extend seated status.
     // The 15-minute return rule is handled separately when they come back.
-    // gone 10 seconds is 자리 비움 (and asked about on return)
-    const away = (!meAt || gap > 10_000) && Date.now() > graceUntil.current;
+    // in a break (:50 to the hour) gone 10 seconds is 자리 비움 (and asked about on return); inside a 교시 a minute and a half
+    const breakNow = new Date(Date.now() + 9 * 3600e3).getUTCMinutes() >= 50;
+    const away = (!meAt || gap > (breakNow ? 10_000 : 90_000)) && Date.now() > graceUntil.current;
     const next = meAt && gap < 3_000 && glIn ? 'seated' : away || (seat === 'seated' && !glIn) ? 'away' : seat;
     if (!next || next === seat) return;
     // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.

@@ -129,8 +129,9 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
       return { ok: true, away, awayId: null, newEntry: true, greenLampExit: true, kind: 'left' };
     }
   }
-  // gone under 10 seconds is the camera losing the face for a moment, not a real absence
-  if (awayMs != null && awayMs < 10_000 && last) {
+  // gone a moment is the camera losing the face, not a real absence: under 10 seconds in a break, 30 inside a 교시
+  const breakAway = last ? new Date(new Date(last.at).getTime() + 9 * 3600e3).getUTCMinutes() >= 50 : false;
+  if (awayMs != null && awayMs < (breakAway ? 10_000 : 30_000) && last) {
     await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
     return { ok: true, away: null, awayId: null, transient: true };
   }
