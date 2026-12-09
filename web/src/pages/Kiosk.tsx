@@ -9,7 +9,7 @@ import { startKioskKeys } from '../lib/kioskKeys';
 import { CoverFan } from '../components/CoverFan';
 import { WayOut } from '../components/WayOut';
 import { RouteMap, useRoute } from '../components/RouteMap';
-import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
+import { api, get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceScore, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
 import { useAskPermissions } from '../lib/askPermissions';
@@ -915,15 +915,18 @@ export default function Kiosk() {
         }
         return;
       }
-      // put away for another app (Flipedu, …): the seat stays as it is and the student stays at the desk until back
-      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); if (Date.now() - meAtRef.current < 120_000) void post('/api/kiosk/hold', { on: true }).catch(() => undefined); return; }
+      // put away for another app (Flipedu, …) or the kiosk closed: the student stays 착석 (studying on the iPad) while
+      // 그린램프 has the seat (the server checks), until the kiosk is back; sent so it outlives the page going away
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); void api('/api/kiosk/hold', { method: 'POST', body: { on: true }, keepalive: true }).catch(() => undefined); return; }
       void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
       // away for long, the camera may have been taken back: start the kiosk afresh
       if (hiddenAt && Date.now() - hiddenAt > 60_000) { window.location.reload(); return; }
       graceUntil.current = Date.now() + 45_000;
     };
+    const gone = () => { if (!vocabRef.current) void api('/api/kiosk/hold', { method: 'POST', body: { on: true }, keepalive: true }).catch(() => undefined); };
     document.addEventListener('visibilitychange', vis);
-    return () => document.removeEventListener('visibilitychange', vis);
+    window.addEventListener('pagehide', gone);
+    return () => { document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', gone); };
   }, []);
   useEffect(() => {
     if (document.visibilityState !== 'visible') return;

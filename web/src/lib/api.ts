@@ -14,7 +14,7 @@ export class ApiError extends Error {
 }
 
 /** `stepUp: false` never opens the keychain prompt: a background request just fails instead. */
-type Options = { method?: string; body?: unknown; signal?: AbortSignal; stepUp?: boolean; face?: string };
+type Options = { method?: string; body?: unknown; signal?: AbortSignal; stepUp?: boolean; face?: string; keepalive?: boolean };
 
 const QR_FLAG = 'infotype.viaQr';
 export const qrSession = () => {
@@ -168,7 +168,7 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
   // reached the app, so they are safe to send again: wait and retry for about 20 seconds.
   for (let attempt = 0; ; attempt++) {
     try {
-      res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.signal, cache: method === 'GET' ? 'no-store' : 'default' });
+      res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.signal, cache: method === 'GET' ? 'no-store' : 'default', keepalive: opts.keepalive });
     } catch (error) {
       if ((error as Error).name === 'AbortError') throw error;
       if (attempt < 4) { await new Promise((r) => setTimeout(r, [1000, 2000, 4000, 6000][attempt])); continue; }
