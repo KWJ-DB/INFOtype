@@ -39,9 +39,9 @@ Add the integration secrets used by the current account:
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 - `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`
 - `NEIS_API_KEY`, `NL_API_KEY`
-- Any other existing production integration credentials (including VAPID values, if configured).
+- Any other existing production integration credentials that are currently stored as backend environment variables.
 
-The non-secret values `NODE_ENV`, `BASE_URL`, and `RP_ID` are already set in `wrangler.jsonc`.
+The non-secret values `NODE_ENV`, `BASE_URL`, and `RP_ID` are already set in `wrangler.jsonc`. If the current backend uses non-default values, also copy `SUPABASE_STORAGE_BUCKET`, `MAX_UPLOAD_MB`, `ALLOW_ADDITIONAL_USERS`, and `DIRECT_ORIGINS` as plain Worker variables. OAuth redirect URLs default to the Pages origin; set `GOOGLE_REDIRECT_URI`, `GMAIL_REDIRECT_URI`, and `KAKAO_REDIRECT_URI` to the existing Pages callback URLs if they were explicitly configured before. VAPID keys are stored in the existing `app_secrets` database row, so they move with the database and do not need to be recreated.
 
 ### Recommended database connection
 
