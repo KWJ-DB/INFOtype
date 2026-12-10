@@ -137,7 +137,7 @@ if (!(window as { __infotypeFeed?: boolean }).__infotypeFeed) createRoot(documen
           maxAge: 3 * 24 * 3600_000,
           // kept across new versions (a new version every few hours must not mean a slow open each time); bump to drop it
           buster: 'keep-2',
-          dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && q.queryKey[0] !== 'me' && q.queryKey[0] !== 'material-active' },
+          dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && q.queryKey[0] !== 'me' && q.queryKey[0] !== 'auth-status' && q.queryKey[0] !== 'material-active' },
         }}
       >
         {tree}
