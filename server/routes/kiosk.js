@@ -157,8 +157,24 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
     t.unref?.();
   } else {
     const told = last?.kind === 'away' ? await one(`SELECT detail FROM kiosk_seat WHERE id=$1`, [last.id]).catch(() => null) : null;
+    // Cron checks every minute on Workers. If the student returns just after the
+    // three-minute threshold but before the next Cron tick, record the same away
+    // notice here before the return notice (only if the away row was not suppressed).
+    let awayWasTold = told?.detail === 'told';
+    if (last?.kind === 'away' && last.reason === '' && awayMs != null && awayMs >= 3 * 60_000 && !awayWasTold) {
+      const marked = await one(
+        `UPDATE kiosk_seat SET detail='told'
+         WHERE id=$1 AND reason='' AND detail=''
+         RETURNING at`,
+        [last.id],
+      );
+      if (marked) {
+        awayWasTold = true;
+        await notify(userId, 'parents', { title: '자리 비움', body: `${hm(new Date(marked.at))}부터`, tag: 'seat' }).catch(() => undefined);
+      }
+    }
     const first = !last || last.kind !== 'away' || Date.now() - new Date(last.at).getTime() > 2 * 3600e3;
-    if (first || told?.detail === 'told' || (awayMs != null && awayMs >= 3 * 60_000)) {
+    if (first || awayWasTold || (awayMs != null && awayMs >= 3 * 60_000)) {
       // where: the room and the seat (클래스룸1 C.S05)
       const { whereNow } = await import('../lib/greenlamp.js');
       const w = /** @type {any} */ (await whereNow(userId).catch(() => null));
