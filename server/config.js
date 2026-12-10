@@ -46,8 +46,8 @@ function loadEncryptionKey() {
   }
   if (isProd || isWorker) throw new Error('Cloudflare Worker에는 TOKEN_ENCRYPTION_KEY secret이 필요합니다. 기존 운영 서버와 동일한 base64 32바이트 키를 설정하세요.');
   // Deterministic development-only fallback. Avoid crypto APIs during module initialization.
-  if (isTest) return Buffer.from('696e666f747970652d746573742d6b65792d303030303030303030303030303030', 'hex');
-  return Buffer.from('696e666f747970652d6c6f63616c2d6465762d303030303030303030303030', 'hex');
+  if (isTest) return Buffer.from('696e666f747970652d746573742d6b65792d3030303030303030303030303030', 'hex');
+  return Buffer.from('696e666f747970652d6c6f63616c2d6465762d30303030303030303030303030', 'hex');
 }
 
 function required(name) {
