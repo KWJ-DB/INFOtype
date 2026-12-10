@@ -140,7 +140,7 @@ export function ensureCsrf(/** @type {import('express').Request} */ req) {
  * It is intentionally isolate-local; use a shared store if globally coordinated
  * rate limits are required across multiple Worker isolates.
  */
-class NoTimerRateLimitStore {
+export class NoTimerRateLimitStore {
   /** @type {Map<string, { totalHits: number, resetAt: number }>} */
   entries = new Map();
   /** @type {number} */
