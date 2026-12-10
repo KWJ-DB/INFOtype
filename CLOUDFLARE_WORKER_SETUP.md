@@ -50,16 +50,12 @@ Cloudflare Hyperdrive is included on Workers Free and has a 100,000-query daily 
 
 ```bash
 npx wrangler login
-npx wrangler hyperdrive create infotype-supabase --connection-string='<EXISTING_RENDER_DATABASE_URL>' --origin-connection-limit=10 --caching-disabled
+npx wrangler hyperdrive create infotype-supabase --connection-string='<EXISTING_RENDER_DATABASE_URL>' --origin-connection-limit=10 --caching-disabled --binding=HYPERDRIVE --update-config
 ```
 
-Do not paste the database URL into ChatGPT or commit it. The command prints a Hyperdrive ID. Copy that ID and add this property to `wrangler.jsonc` before deploying:
+Do not paste the database URL into ChatGPT or commit it. The command writes the generated Hyperdrive ID into `wrangler.jsonc` automatically. Review and commit that change before deploying.
 
-```jsonc
-"hyperdrive": [
-  { "binding": "HYPERDRIVE", "id": "PASTE_THE_HYPERDRIVE_ID_HERE" }
-]
-```
+The same settings can be created in the Cloudflare dashboard: set origin connection limit to 10, disable query caching, and use the binding name `HYPERDRIVE`; then add the generated ID in `wrangler.jsonc`.
 
 The Worker automatically uses `HYPERDRIVE.connectionString`. **Keep Hyperdrive query caching disabled.** Its default is a 60-second cache plus a 15-second stale-while-revalidate window; it does not invalidate cached reads after writes, which is not acceptable for INFOtype's attendance, sessions, planner, and kiosk status. The connection pool and connection setup acceleration still work when query caching is disabled. Alternatively, skip Hyperdrive and add the existing Supabase PostgreSQL URL as the encrypted `DATABASE_URL` secret. The Worker creates a short-lived `pg.Pool` per Express request/Cron invocation and uses expiring Postgres lease rows instead of session advisory locks for the task-placement and kiosk-seat critical sections.
 
