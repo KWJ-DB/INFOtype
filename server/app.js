@@ -160,7 +160,12 @@ export function createApp() {
   app.use('/api', requireAuth, csrfGuard, carryOverMiddleware);
   // One authenticated event stream per device. Mutations broadcast to every open
   // student/parent/kiosk screen so cached views refresh without slow polling.
-  app.get('/api/live', (req, res) => subscribe(req.session.userId, req, res));
+  app.get('/api/live', (req, res) => {
+    // A long-lived SSE request keeps a Worker invocation alive and consumes its CPU
+    // budget for heartbeats. Workers use the durable 15-second change cursor instead.
+    if (config.isWorker) return res.status(204).end();
+    return subscribe(req.session.userId, req, res);
+  });
   // The cursor is stored in Postgres so devices routed to different Worker isolates
   // still notice each other's successful saves.
   app.get('/api/live/state', async (req, res) => {
