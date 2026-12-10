@@ -14,7 +14,8 @@
   "vars": {
     "NODE_ENV": "production",
     "BASE_URL": "https://infotype.pages.dev",
-    "RP_ID": "infotype.pages.dev"
+    "RP_ID": "infotype.pages.dev",
+    "ALLOW_ADDITIONAL_USERS": "false"
   },
   "hyperdrive": [
     {
