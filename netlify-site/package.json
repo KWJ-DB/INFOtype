@@ -5,7 +5,7 @@
   "description": "INFOtype Cloudflare Pages entry: builds ../web into ./public and proxies /api through Pages Functions.",
   "scripts": {
     "build": "npm --prefix ../web ci && npm --prefix ../web run build && node copy-dist.mjs",
-    "deploy:pages": "npx wrangler pages deploy public --project-name infotype",
-    "preview:pages": "npx wrangler pages dev public"
+    "deploy:pages": "npx --yes wrangler@4 pages deploy public --project-name infotype",
+    "preview:pages": "npx --yes wrangler@4 pages dev public"
   }
 }
