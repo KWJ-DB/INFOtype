@@ -234,14 +234,21 @@ export function App() {
 
   if (isLoading || locking) return <div className="main"><PageFallback /></div>;
   if (error) {
+    // A stale/broken profile session must not trap the user outside the sign-in screen.
+    // Let the normal passkey flow establish a fresh session; data is not changed here.
     return (
-      <div className="auth-form" style={{ minHeight: '100dvh' }}>
-        <div className="auth-form-inner">
-          <h1>서버에 연결하지 못했어요</h1>
-          <p className="muted">{(error as Error).message}</p>
-          <button className="btn btn-primary" onClick={() => refetch()}>다시 시도</button>
-        </div>
-      </div>
+      <Suspense fallback={<div className="main"><PageFallback /></div>}>
+        <AuthPage
+          needsPasskey={false}
+          onSignedIn={async (origin, name, avatar) => {
+            markUnlocked();
+            setReveal(origin);
+            showWelcome(name ?? '', avatar);
+            void qc.invalidateQueries();
+            await refetch();
+          }}
+        />
+      </Suspense>
     );
   }
   if (!me || me.passkeyCount === 0) {
