@@ -99,6 +99,19 @@ export async function runWithRequestPool(/** @type {() => Promise<any>} */ fn) {
   }
 }
 
+/**
+ * Keep a background task started during this request alive until the request-local
+ * DB pool has finished using it (for example face-learning samples).
+ * @template T
+ * @param {Promise<T>} task
+ * @returns {Promise<T>}
+ */
+export function trackRequestTask(task) {
+  const context = requestPoolStorage.getStore();
+  if (context) context.afterResponseTasks.push(Promise.resolve(task));
+  return task;
+}
+
 /** Bind an Express request to its own Worker PostgreSQL pool. */
 export function requestPoolMiddleware(_req, res, next) {
   if (!config.isWorker) return next();
