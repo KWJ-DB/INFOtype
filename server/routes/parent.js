@@ -347,7 +347,7 @@ publicRoutes.post('/:token/requests/:id/:verdict', async (req, res) => {
   if (!['approve', 'reject'].includes(String(req.params.verdict))) throw notFound('알 수 없는 요청이에요.');
   const r = await decide(l, String(req.params.id), req.params.verdict === 'approve');
   if (!r) throw notFound('이미 처리된 요청이에요.');
-  emit(l.user_id, { type: 'changed' });
+  await emit(l.user_id, { type: 'changed' });
   res.json(r);
 });
 /** A word to the student: it pops up on their site (and kiosk) and their phone. */
@@ -356,7 +356,7 @@ publicRoutes.post('/:token/message', async (req, res) => {
   const b = parse(z.object({ body: zText(300).min(1, '내용을 적어 주세요.') }), req.body);
   // a word from the parent is a chat message too
   await chatSend(l.user_id, 'parent', { body: b.body, linkId: l.id, name: l.name || '엄마' });
-  emit(l.user_id, { type: 'changed' });
+  await emit(l.user_id, { type: 'changed' });
   res.json({ ok: true });
 });
 /* 자리, light and often (the page asks every few seconds while it is open) */
