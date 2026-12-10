@@ -9,11 +9,12 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const workerBindings = /** @type {any} */ (globalThis).__INFOtypeWorkerBindings || {};
 /** @type {Record<string, string | undefined>} */
 const workerEnv = Object.fromEntries(Object.entries(workerBindings).filter(([key, value]) => key !== 'HYPERDRIVE' && key !== '__INFOtypeWorker' && typeof value === 'string'));
-const env = Object.assign({}, process.env, workerEnv, {
-  DATABASE_URL: workerBindings.HYPERDRIVE?.connectionString || process.env.DATABASE_URL,
-});
+// Do not read Hyperdrive.connectionString during module initialization: Cloudflare
+// forbids binding I/O while the Worker isolate is in global scope. The pool reads
+// the connection string lazily inside each request context.
+const env = Object.assign({}, process.env, workerEnv);
 const isWorker = workerBindings.__INFOtypeWorker === true || Boolean(workerBindings.HYPERDRIVE) || typeof globalThis.WebSocketPair !== 'undefined';
-const hasHyperdrive = Boolean(workerBindings.HYPERDRIVE?.connectionString);
+const hasHyperdrive = Boolean(workerBindings.HYPERDRIVE);
 const NODE_ENV = env.NODE_ENV || 'development';
 const isProd = NODE_ENV === 'production';
 const isTest = NODE_ENV === 'test';
@@ -59,7 +60,7 @@ function required(name) {
 if (isProd) {
   if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) throw new Error('운영 환경에는 32자 이상의 SESSION_SECRET이 필요합니다.');
   if (!baseUrl.startsWith('https://')) throw new Error('운영 환경의 BASE_URL은 https:// 주소여야 합니다.');
-  required('DATABASE_URL');
+  if (!isWorker) required('DATABASE_URL');
 }
 
 const supabaseUrl = String(env.SUPABASE_URL || '').replace(/\/$/, '');
@@ -76,7 +77,7 @@ export const config = Object.freeze({
   timeZone: 'Asia/Seoul',
   sessionSecret: env.SESSION_SECRET || 'local-development-secret-change-me-before-deploy',
   encryptionKey: loadEncryptionKey(),
-  databaseUrl: env.DATABASE_URL || 'postgres://localhost:5432/infotype',
+  databaseUrl: env.DATABASE_URL || (isWorker ? '' : 'postgres://localhost:5432/infotype'),
   databaseSsl: hasHyperdrive ? false : (env.DATABASE_SSL === 'disable' ? false : (env.DATABASE_SSL === 'require' || isProd || /supabase\.(co|com)/.test(env.DATABASE_URL || ''))),
   // Supabase session pooler caps clients at 15; leave headroom for other services and
   // transient parallel requests instead of letting one API instance exhaust the pool.
