@@ -46,7 +46,7 @@ function loadEncryptionKey() {
     if (raw.length !== 32) throw new Error('TOKEN_ENCRYPTION_KEY는 base64로 인코딩한 32바이트 키여야 합니다. (openssl rand -base64 32)');
     return raw;
   }
-  if (isProd) throw new Error('운영 환경에는 TOKEN_ENCRYPTION_KEY가 필요합니다. (openssl rand -base64 32)');
+  if (isProd || isWorker) throw new Error('Cloudflare Worker에는 TOKEN_ENCRYPTION_KEY secret이 필요합니다. 기존 운영 서버와 동일한 base64 32바이트 키를 설정하세요.');
   if (isTest) return crypto.createHash('sha256').update('infotype-test-key').digest();
   const dir = path.join(ROOT, 'data');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
