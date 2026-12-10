@@ -3,13 +3,17 @@
  * Web push to the student's devices and to the parents' (학부모 페이지) devices.
  * The VAPID keys are made once and kept in the database, so nothing has to be set up on the server.
  */
-import { createRequire } from 'node:module';
 import { exec, many, one } from '../db/pool.js';
 import { uuid } from './crypto.js';
 import { logger } from './logger.js';
 
-// loaded untyped (its own JSDoc does not type-check)
-const webpush = /** @type {any} */ (createRequire(import.meta.url)('web-push'));
+// web-push is loaded only when there are actual device subscriptions to notify.
+// Avoid createRequire: Cloudflare Workers do not provide Node's CommonJS resolver.
+let webpushPromise;
+async function getWebpush() {
+  if (!webpushPromise) webpushPromise = import('web-push').then((m) => m.default ?? m);
+  return webpushPromise;
+}
 
 /** @type {{ publicKey: string, privateKey: string } | null} */
 let keys = null;
@@ -18,6 +22,7 @@ export async function vapid() {
   const row = await one("SELECT value FROM app_secrets WHERE key='vapid'");
   if (row) keys = row.value;
   else {
+    const webpush = await getWebpush();
     const made = webpush.generateVAPIDKeys();
     await exec("INSERT INTO app_secrets(key, value) VALUES('vapid', $1) ON CONFLICT (key) DO NOTHING", [JSON.stringify(made)]);
     keys = (await one("SELECT value FROM app_secrets WHERE key='vapid'"))?.value ?? made;
@@ -67,6 +72,7 @@ export async function notify(userId, to, msg) {
   // the student's own notices go to the 학생 앱 and the kiosk once either is set up (not to the site as well)
   if (subs.some((s) => !s.parent_link_id && s.app !== 'site')) subs = subs.filter((s) => s.parent_link_id || s.app !== 'site');
   if (!subs.length) return 0;
+  const webpush = await getWebpush();
   const k = await vapid();
   webpush.setVapidDetails('mailto:infotype@infotype.pages.dev', k.publicKey, k.privateKey);
   let n = 0;
