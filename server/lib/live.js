@@ -1,4 +1,5 @@
 import { markLiveEmission, one } from '../db/pool.js';
+import { config } from '../config.js';
 
 /** @type {Map<string, Set<import('express').Response>>} */
 const clients = new Map();
@@ -50,6 +51,12 @@ export function broadcastLive(/** @type {string} */ userId, /** @type {Record<st
 
 /** Advance the shared cursor and fan out the same event to local SSE clients. */
 export async function emit(/** @type {string} */ userId, /** @type {Record<string, unknown>} */ data) {
+  // The Node server already broadcasts local SSE changes in-process. The durable
+  // cursor is only needed when Worker isolates do not share memory.
+  if (!config.isWorker) {
+    broadcastLive(userId, data);
+    return 0;
+  }
   let sequence = Date.now();
   try {
     sequence = await bumpLiveSequence(userId);
