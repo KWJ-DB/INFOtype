@@ -4,7 +4,7 @@
 
 - The existing Cloudflare Pages site continues to serve the existing frontend at `https://infotype.pages.dev`.
 - The existing INFOtype API routes are packaged as a separate Cloudflare Worker named `infotype`, keeping the same URL `https://infotype.502duck.workers.dev`.
-- Existing PostgreSQL accounts, user records, tasks, timetables, attendance, sessions, Supabase Storage files and integration tokens remain in the current Supabase project. This deployment does not copy, reset, or migrate existing user data. One small additive metadata table, `public.user_live_state`, stores a per-user live-sync cursor.
+- Existing PostgreSQL accounts, user records, tasks, timetables, attendance, sessions, Supabase Storage files and integration tokens remain in the current Supabase project. This deployment does not copy, reset, or migrate existing user data. Two additive internal metadata tables are used: `public.user_live_state` (cross-device change cursor) and `public.runtime_locks` (short-lived task-placement and kiosk-seat mutex leases). Both migrations are applied to the existing Supabase project.
 - Existing Node scheduler functions are exposed as Cloudflare Cron tasks in Korea time.
 - Cross-isolate live sync uses the new `public.user_live_state` cursor table plus local SSE fan-out; visible clients check the cursor every 15 seconds.
 - Raspberry Pi home-camera pairing is deliberately excluded. The kiosk's normal API routes are not excluded.
@@ -34,14 +34,15 @@ Always required:
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
-Add the integration secrets used by the current account:
+Copy these additional values from the current Render service exactly as configured:
 - `INITIAL_REGISTRATION_SECRET`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 - `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`
-- `NEIS_API_KEY`, `NL_API_KEY`
-- Any other existing production integration credentials that are currently stored as backend environment variables.
+- `GEMINI_API_KEY`
 
-The non-secret values `NODE_ENV`, `BASE_URL`, and `RP_ID` are already set in `wrangler.jsonc`. If the current backend uses non-default values, also copy `SUPABASE_STORAGE_BUCKET`, `MAX_UPLOAD_MB`, `ALLOW_ADDITIONAL_USERS`, and `DIRECT_ORIGINS` as plain Worker variables. OAuth redirect URLs default to the Pages origin; set `GOOGLE_REDIRECT_URI`, `GMAIL_REDIRECT_URI`, and `KAKAO_REDIRECT_URI` to the existing Pages callback URLs if they were explicitly configured before. VAPID keys are stored in the existing `app_secrets` database row, so they move with the database and do not need to be recreated.
+Also copy `ALLOW_ADDITIONAL_USERS` as a plain variable if it is currently set. The current Render service's environment-variable audit found these keys; no NEIS or National Library API keys are currently configured there.
+
+The non-secret values `NODE_ENV`, `BASE_URL`, and `RP_ID` are already set in `wrangler.jsonc`. Copy the current `ALLOW_ADDITIONAL_USERS` value as a plain variable if it is configured on Render. The Render environment audit also found `DATABASE_SSL`; it is not needed with Hyperdrive (Hyperdrive supplies the database connection), but keep the current value if using a direct `DATABASE_URL` connection. OAuth redirect URLs default to the Pages origin; custom redirect URLs were not present in the Render environment audit. VAPID keys are stored in the existing `app_secrets` database row, so they move with the database and do not need to be recreated.
 
 ### Recommended database connection
 
@@ -51,12 +52,14 @@ Do not use a Supabase service-role key as a PostgreSQL connection string. They a
 
 ## Safe cutover order
 
-1. Add the Worker secrets / Hyperdrive binding.
-2. Deploy the Worker from the repository root.
-3. Open `https://infotype.502duck.workers.dev/api/health`. It must return JSON with `ok: true` and `database: "connected"`.
-4. Test sign-in, passkey, task creation/editing, planner, timetable, kiosk attendance, parent view, file upload/download, Google/Kakao integrations and notifications before changing Pages.
-5. In the existing Pages project **infotype**, set `BACKEND_ORIGIN` to `https://infotype.502duck.workers.dev` for both Production and Preview, then redeploy Pages.
-6. Test `https://infotype.pages.dev/api/health` and verify that browser login cookies/passkeys persist across reloads and on the kiosk.
+1. Create a Cloudflare Hyperdrive configuration for the current Supabase PostgreSQL database, then add a Worker binding named exactly `HYPERDRIVE` to the `infotype` Worker. Alternatively add `DATABASE_URL` as an encrypted Worker secret.
+2. Add all of the Worker secrets listed above. Keep `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY` identical to Render.
+3. Set `NODE_ENV=production`, `BASE_URL=https://infotype.pages.dev`, and `RP_ID=infotype.pages.dev`.
+4. Deploy the Worker from the repository root.
+5. Open `https://infotype.502duck.workers.dev/api/health`. It must return JSON with `ok: true` and `database: "connected"`.
+6. Test sign-in, passkey, task creation/editing, planner, timetable, kiosk attendance, parent view, file upload/download, Google/Kakao/Gemini integrations and notifications before changing Pages.
+7. In the existing Pages project **infotype**, set `BACKEND_ORIGIN` to `https://infotype.502duck.workers.dev` for both Production and Preview, then redeploy Pages.
+8. Test `https://infotype.pages.dev/api/health` and verify that browser login cookies/passkeys persist across reloads and on the kiosk.
 
 Do not set `BACKEND_ORIGIN` to the Worker until its own health check is green. The Pages proxy still falls back to the old Render address until that variable is set.
 
@@ -70,4 +73,4 @@ Workers Free currently has a 100,000-request daily limit and 10 ms CPU per invoc
 
 GitHub Actions did not provide an executed build log for this PR (the failed jobs returned no runner steps), and this environment cannot deploy to the user's Cloudflare account or set encrypted secrets. Therefore this PR is code preparation, not proof of a production-ready or completed cutover. Keep Pages pointed at the previous API until the Worker build, health check, and feature checks pass.
 
-Do **not** run `npm run migrate` as part of Worker deployment. The additive migration `161_cloudflare_live_state.sql` has already been applied to the existing Supabase project and its RLS / public-role restrictions were verified. No production table is dropped and no existing user row is rewritten by this branch.
+Do **not** run `npm run migrate` as part of Worker deployment. The additive migrations `161_cloudflare_live_state.sql` and `162_cloudflare_runtime_locks.sql` have already been applied to the existing Supabase project. Both tables have RLS enabled, and `anon` / `authenticated` have no table privileges; the backend database role has the required read/write privileges. No production table is dropped and no existing user row is rewritten by this branch.
