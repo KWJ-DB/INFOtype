@@ -62,6 +62,8 @@ export function LiveSync() {
     void pollState();
     pollTimer = window.setInterval(() => { void pollState(); }, 15_000);
 
+    const onFocus = () => { refresh(); void pollState(); };
+
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         refresh();
@@ -70,13 +72,13 @@ export function LiveSync() {
       } else source?.close();
     };
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', () => { refresh(); void pollState(); });
+    window.addEventListener('focus', onFocus);
     return () => {
       disposed = true;
       window.clearTimeout(timer.current);
       if (pollTimer !== undefined) window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', refresh);
+      window.removeEventListener('focus', onFocus);
       source?.close();
     };
   }, [qc]);
