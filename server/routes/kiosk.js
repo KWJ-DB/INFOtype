@@ -13,6 +13,7 @@ import { randomToken, uuid } from '../lib/crypto.js';
 import { notify } from '../lib/push.js';
 import crypto from 'node:crypto';
 import { smallUpload } from '../middleware.js';
+import { config } from '../config.js';
 
 const router = Router();
 
@@ -137,7 +138,7 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
   }
   // the parents hear only what is sure: 자리 비움 once it has lasted three minutes (still away then), and 착석 when
   // they were told of the 비움 (or it is the first sitting down of a stay); a face lost for a moment never reaches them
-  if (state === 'away') {
+  if (state === 'away' && !config.isWorker) {
     const t = setTimeout(() => {
       void (async () => {
         const now = await one(`SELECT id FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null);
