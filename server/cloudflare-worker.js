@@ -29,6 +29,7 @@ const scheduledHandlers = {
   'study-watch': async () => (await import('./jobs/study-watch.js')).studyWatchTick(),
   'duel': async () => (await import('./jobs/duel.js')).duelTick(),
   'duty-links': async () => (await import('./jobs/duty-links.js')).dutyLinksTick(),
+  'kiosk-away-watch': async () => (await import('./jobs/kiosk-away-watch.js')).kioskAwayWatchTick(),
 };
 
 async function runScheduledJobs(controller) {
