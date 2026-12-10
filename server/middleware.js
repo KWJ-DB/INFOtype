@@ -10,6 +10,25 @@ import { randomToken } from './lib/crypto.js';
 /** @type {import('express').RequestHandler} */
 export const requestLog = (req, res, next) => {
   const started = process.hrtime.bigint();
+  // Count response payload bytes at the app boundary. Because compression middleware
+  // wraps the response before this middleware, this is the pre-compression payload size.
+  // It lets us rank hot/large API routes without recording bodies or personal data.
+  let responseBytes = 0;
+  const countChunk = (chunk, encoding) => {
+    if (chunk == null) return;
+    if (Buffer.isBuffer(chunk) || chunk instanceof Uint8Array) responseBytes += chunk.byteLength;
+    else if (typeof chunk === 'string') responseBytes += Buffer.byteLength(chunk, typeof encoding === 'string' ? encoding : 'utf8');
+  };
+  const write = res.write;
+  res.write = /** @type {any} */ (function (chunk, encoding, callback) {
+    countChunk(chunk, encoding);
+    return write.apply(res, arguments);
+  });
+  const end = res.end;
+  res.end = /** @type {any} */ (function (chunk, encoding, callback) {
+    countChunk(chunk, encoding);
+    return end.apply(res, arguments);
+  });
   // How long the server itself took (shows in the browser's network panel), to tell server time from network time.
   const writeHead = res.writeHead;
   res.writeHead = /** @type {any} */ (function (/** @type {any[]} */ ...args) {
@@ -20,7 +39,19 @@ export const requestLog = (req, res, next) => {
     if (!req.path.startsWith('/api/') || req.path === '/api/health') return;
     const ms = Number(process.hrtime.bigint() - started) / 1e6;
     const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
-    logger[level]({ method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms) }, 'http');
+    const endpoint = req.path
+      .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ':id')
+      .replace(/\/\d{4}-\d{2}-\d{2}/g, '/:date')
+      .replace(/\/\d+(?=\/|$)/g, '/:n')
+      .replace(/(^|\/)[A-Za-z0-9_-]{16,128}(?=\/|$)/g, '$1:token');
+    logger[level]({
+      method: req.method,
+      path: endpoint,
+      status: res.statusCode,
+      ms: Math.round(ms),
+      payloadBytes: responseBytes,
+      contentEncoding: res.getHeader('Content-Encoding') || 'identity',
+    }, 'http');
   });
   return next();
 };
