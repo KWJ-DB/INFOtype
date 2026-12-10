@@ -10,6 +10,7 @@ import { Languages,
   BarChart3,
   Swords,
   FileQuestion,
+  MonitorPlay,
 } from 'lucide-react';
 import { api, get, primePasskey } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -26,7 +27,9 @@ import { Glass, TabBar } from 'glisse';
 import { useEdgeSwipeBack } from '../lib/gestures';
 import 'glisse/styles.css';
 
-type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
+type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean; href?: string };
+/** EBSi 수능특강·완성 강의 (opened in its own tab; the site does not allow being shown inside another) */
+const EBSI = 'https://www.ebsi.co.kr/ebs/xip/xipa/retrieveSCVMainInfo.ebs?irecord=202603241&targetCd=D100&cookieGradeVal=high1';
 
 export function useNav(): { group: string; items: NavItem[] }[] {
   return [
@@ -40,6 +43,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/report', label: '리포트', icon: <BarChart3 /> },
         { to: '/duel', label: '경쟁', icon: <Swords /> },
         { to: '/quiz', label: '시험지 만들기', icon: <FileQuestion /> },
+        { to: '/ebsi', label: 'EBSi', icon: <MonitorPlay />, href: EBSI },
         { to: '/chat', label: '채팅', icon: <MessageCircle /> },
       ],
     },
@@ -210,12 +214,12 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="nav-title">{g.group}</div>
             {g.items.map((item) => (
               <Fragment key={item.to}>
-                <NavLink to={item.to} end={item.end} className="nav-link">
+                {item.href ? <a href={item.href} target="_blank" rel="noopener noreferrer" className="nav-link">{item.icon}<span>{item.label}</span></a> : <NavLink to={item.to} end={item.end} className="nav-link">
                   {item.icon}
                   <span className="nav-label">{item.label}</span>
                   {item.to === '/tasks' && openToday && openToday.length > 0 && <span className="nav-badge">{openToday.length}</span>}
                   {item.to === '/chat' && (unread.data?.n ?? 0) > 0 && <span className="nav-badge">{unread.data!.n}</span>}
-                </NavLink>
+                </NavLink>}
                 {item.to === '/projects' && <ProjectTree />}
               </Fragment>
             ))}
@@ -287,7 +291,13 @@ export function Shell({ children }: { children: ReactNode }) {
               <section key={g.group} className="all-menu-group" aria-label={g.group}>
                 <h3 className="all-menu-heading">{g.group}</h3>
                 <div className="all-menu-grid all-menu-list">
-                  {g.items.map((item) => (
+                  {g.items.map((item) => item.href ? (
+                    <a key={item.to} href={item.href} target="_blank" rel="noopener noreferrer" className="all-menu-link" onClick={() => setMore(false)}>
+                      {item.icon}
+                      <span>{item.label}</span>
+                      <span className="all-menu-arrow" aria-hidden>›</span>
+                    </a>
+                  ) : (
                     <NavLink key={item.to} to={item.to} end={item.end} className="all-menu-link" onClick={() => setMore(false)}>
                       {item.icon}
                       <span>{item.label}</span>
