@@ -74,14 +74,19 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
         // academy linking existed; new routines default to an empty weekday list.
         const linkedRules = academyRules.get(String(r.id)) ?? [];
         const savedDays = (r.weekdays || []).map(Number);
-        const nextClassDate = addDays(date, 1);
-        const linkedClassTomorrow = linkedRules.some((rule) =>
-          Number(rule.weekday) === weekdayOf(nextClassDate)
-          && (!rule.valid_from || String(rule.valid_from).slice(0, 10) <= nextClassDate)
-          && (!rule.valid_until || String(rule.valid_until).slice(0, 10) >= nextClassDate));
-        // Linked homework is generated only on the day before an actual, in-range class.
-        // Saved weekdays remain a compatibility fallback only for old unlinked routines.
-        if (linkedRules.length ? !linkedClassTomorrow : !savedDays.includes(wd)) continue;
+        const linkedClassAhead = linkedRules.some((rule) => {
+          for (let offset = 1; offset <= 7; offset++) {
+            const classDate = addDays(date, offset);
+            if (Number(rule.weekday) === weekdayOf(classDate)
+              && (!rule.valid_from || String(rule.valid_from).slice(0, 10) <= classDate)
+              && (!rule.valid_until || String(rule.valid_until).slice(0, 10) >= classDate)) return true;
+          }
+          return false;
+        });
+        // Respect the homework's selected weekday, while requiring a real linked class
+        // within the following week. The homework day can be earlier than the day-before
+        // default; it must not be silently shifted just because the class is linked.
+        if (!savedDays.includes(wd) || (linkedRules.length && !linkedClassAhead)) continue;
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
         await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
