@@ -272,7 +272,8 @@ router.get('/kiosk/where', async (req, res) => {
 
 router.post('/kiosk/seat', async (req, res) => {
   const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
-  // Kiosk seat detection is independent of Green Lamp; Green Lamp only refines lounge/square location.
+  // A kiosk seat is valid only while Green Lamp confirms the student has a seat.
+  if (state === 'seated') { const { glSeatNow } = await import('../lib/greenlamp.js'); if (!(await glSeatNow(req.session.userId))) return res.json({ ok: true, ignored: true, away: null, awayId: null }); }
   const r = await recordSeat(req.session.userId, state);
   res.json(r);
 });
