@@ -7,7 +7,7 @@
  */
 import { seatVer, seatWait } from '../lib/seatBus.js';
 import { config } from '../config.js';
-import { subscribe as subscribeLive, emit } from '../lib/live.js';
+import { subscribe as subscribeLive, emit, waitLiveSequence } from '../lib/live.js';
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
 import { randomToken, uuid } from '../lib/crypto.js';
@@ -369,14 +369,16 @@ publicRoutes.get('/:token/seat', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   // Worker isolates do not share the in-memory seat bus. Hold the request longer
   // to avoid the parent's 50ms refetch loop consuming the Free request allowance.
-  await seatWait(l.user_id, Number(req.query.since) || 0, config.isWorker ? 5_000 : 500);
+  const seatVersion = config.isWorker
+    ? await waitLiveSequence(l.user_id, Number(req.query.since) || 0, 5_000)
+    : (await seatWait(l.user_id, Number(req.query.since) || 0, 500), seatVer(l.user_id));
   const [log, current] = await Promise.all([
     seatLog(l.user_id, start, start + 86400e3),
     currentSeat(l.user_id),
   ]);
   const { whereNow } = await import('../lib/greenlamp.js');
   const where = req.query.v ? await whereNow(l.user_id).catch(() => null) : null;
-  res.json(req.query.v ? { ver: seatVer(l.user_id), log, current: loungeIfNotAtDesk(current, where), where } : log);
+  res.json(req.query.v ? { ver: seatVersion, log, current: loungeIfNotAtDesk(current, where), where } : log);
 });
 /* the parent page as its own app on the phone (name, icon, and the link it opens) */
 publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {
