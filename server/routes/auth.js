@@ -2,7 +2,7 @@
 import { forgetSessions } from '../lib/session-store.js';
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -15,7 +15,7 @@ import { decryptText, dobHash, encryptText, phoneHash, randomToken, safeEqual, u
 import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized, unavailable } from '../lib/errors.js';
 import { getUser, invalidateUserCache } from '../lib/accounts.js';
 import { parse, z, zDate, zText } from '../lib/validate.js';
-import { authLimiter, ensureCsrf, requireFreshPasskey } from '../middleware.js';
+import { authLimiter, ensureCsrf, NoTimerRateLimitStore, requireFreshPasskey } from '../middleware.js';
 import { qrAccount, qrPublic } from './qr-login.js';
 
 const router = Router();
@@ -626,7 +626,7 @@ async function learnFace(/** @type {string} */ userId, /** @type {number[][]} */
   learnWrites.get(userId)?.unref?.();
 }
 /** Face checks run often during a sitting: their own limit, apart from sign-in. */
-const faceLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 1000 : 150, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: '확인이 너무 잦아요. 잠시 후 다시 시도해 주세요.' } });
+const faceLimiter = rateLimit({ store: new NoTimerRateLimitStore(), windowMs: 15 * 60 * 1000, limit: config.isTest ? 1000 : 150, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: '확인이 너무 잦아요. 잠시 후 다시 시도해 주세요.' } });
 /** 본인 확인: how well my face matches now. With `renew`, a match (right after the passkey sign-in of this visit) also keeps the save check fresh. */
 passkeyAccountRoutes.post('/auth/face-test', faceLimiter, async (req, res) => {
   const mine = await myFace(req.session.userId);
