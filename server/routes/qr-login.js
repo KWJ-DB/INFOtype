@@ -1,7 +1,7 @@
 // @ts-check
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { NoTimerRateLimitStore } from '../middleware.js';
 import { config } from '../config.js';
 import { exec, one } from '../db/pool.js';
 import { randomToken, uuid } from '../lib/crypto.js';
@@ -11,7 +11,7 @@ import { requireFreshPasskey } from '../middleware.js';
 const TTL_SECONDS = 120;
 const sha = (/** @type {string} */ v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 const limiter = (/** @type {number} */ limit) =>
-  rateLimit({ windowMs: 60_000, limit: config.isTest ? 1000 : limit, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' } });
+  rateLimit({ store: new NoTimerRateLimitStore(), windowMs: 60_000, limit: config.isTest ? 1000 : limit, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' } });
 
 /** A short, readable name for the browser asking to sign in, shown on the phone. */
 function deviceName(/** @type {string} */ ua) {
