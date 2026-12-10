@@ -4,8 +4,9 @@
 
 - The existing Cloudflare Pages site continues to serve the existing frontend at `https://infotype.pages.dev`.
 - The existing INFOtype API routes are packaged as a separate Cloudflare Worker named `infotype`, keeping the same URL `https://infotype.502duck.workers.dev`.
-- Existing PostgreSQL accounts, user records, tasks, timetables, attendance, sessions, Supabase Storage files and integration tokens remain in the current Supabase project. This deployment does not copy, reset, or migrate that data.
+- Existing PostgreSQL accounts, user records, tasks, timetables, attendance, sessions, Supabase Storage files and integration tokens remain in the current Supabase project. This deployment does not copy, reset, or migrate existing user data. One small additive metadata table, `public.user_live_state`, stores a per-user live-sync cursor.
 - Existing Node scheduler functions are exposed as Cloudflare Cron tasks in Korea time.
+- Cross-isolate live sync uses the new `public.user_live_state` cursor table plus local SSE fan-out; visible clients check the cursor every 15 seconds.
 - Raspberry Pi home-camera pairing is deliberately excluded. The kiosk's normal API routes are not excluded.
 - The black kiosk UI and other visual frontend files are untouched by this migration branch.
 
