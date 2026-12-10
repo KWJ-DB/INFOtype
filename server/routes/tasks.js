@@ -589,7 +589,7 @@ async function placeTasks(userId, body) {
   { const { labelVocabDays } = await import('../lib/vocabDays.js'); await labelVocabDays(userId).catch(() => undefined); }
   // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
   // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
-  if (body.replan && !body.ids?.length) {
+  if (!body.ids?.length) {
     const parts = await many(
       `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, COALESCE(deadline, due_date)::text AS deadline_day, category, project_id, assessment_id, routine_id, material_id, routine_item, created_at
          FROM tasks WHERE user_id=$1 AND completed=false AND title ~ '\\s\\((\\d+/\\d+|남은 \\d+분)\\)$'
@@ -627,7 +627,7 @@ async function placeTasks(userId, body) {
     params,
   );
   if (!tasks.length) {
-    const moved = body.noFix || !(body.replan || body.fix) ? 0 : await fixOverlaps(userId, from, to, null, true).catch(() => 0);
+    const moved = body.noFix ? 0 : await fixOverlaps(userId, from, to, null, true).catch(() => 0);
     return { placed: [], unplaced: [], remaining: {}, message: moved ? `겹친 할 일 ${moved}개를 빈 시간으로 옮겼어요.` : '시간을 정할 할 일이 없어요.' };
   }
   // 반복 숙제 with chosen weekdays: placed on those days only
