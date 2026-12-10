@@ -99,7 +99,7 @@ export function widgetSvg(d) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}"><rect width="${W}" height="${height}" fill="${C.bg}"/>${out.join('')}</svg>`;
 }
 
-/** @returns {Buffer} */
+/** @returns {Promise<Buffer>} */
 export async function renderWidget(/** @type {Parameters<typeof widgetSvg>[0]} */ data) {
   // This native renderer is used by the Node deployment only. Cloudflare Workers
   // return the same vector artwork as SVG and do not bundle a native binary.

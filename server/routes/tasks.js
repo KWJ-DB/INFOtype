@@ -682,7 +682,7 @@ async function placeTasks(userId, body) {
   // every task is over by 23:50
   const DAY_END = 23 * 60 + 50;
   /** @type {Record<string, [number, number][]>} */
-  const free = Object.fromEntries(Object.entries(/** @type {Record<string, [number, number][]>} */ (free0)).map(([d, list]) => [d, list.map(([a, b]) => /** @type {[number, number]} */ ([a, Math.min(b, DAY_END)])).filter(([a, b]) => b > a)]));
+  const free = /** @type {Record<string, [number, number][]>} */ (Object.fromEntries(Object.entries(/** @type {Record<string, [number, number][]>} */ (free0)).map(([d, list]) => [d, list.map(([a, b]) => /** @type {[number, number]} */ ([a, Math.min(b, DAY_END)])).filter(([a, b]) => b > a)])));
   // 매일 고정, the same 교시 every day counted from the last: 단어 last, then the daily homework (매3비 …, 5 days a week
   // or more, not a 학원's) before it in the order they were made; the 교시 before those is kept for 밀린 것
   const daily = (await many(`SELECT r.id FROM task_routines r WHERE r.user_id=$1 AND r.vocab_book_id IS NULL AND cardinality(r.weekdays) >= 5
@@ -756,9 +756,9 @@ async function placeTasks(userId, body) {
     free[d] = /** @type {[number, number][]} */ (free[d].flatMap(([x, y]) => (y <= a || x >= b ? [[x, y]] : [...(x < a ? [[x, a]] : []), ...(y > b ? [[b, y]] : [])])));
   }
   // 과목 균형: each task's subject (its book's, else from its title), and how much a weak subject (by 모의고사) gets
-  const SUBJ = [['국어', /국어|문학|독서|화작|언매|비문학/], ['수학', /수학|미적|확률|기하|수[12Ⅰ]/], ['영어', /영어|영단|단어|voca|VOCA|리스닝/], ['한국사', /한국사/],
-    ['과학', /과학|물리|화학|생명|생물|지구|통과/], ['사회', /사회|지리|역사|윤리|정치|경제|통사/]];
-  const matSubj = new Map((await many(`SELECT id, subject FROM materials WHERE user_id=$1 AND subject <> ''`, [userId]).catch(() => [])).map((m) => [m.id, String(m.subject)]));
+  const SUBJ = /** @type {[string, RegExp][]} */ ([['국어', /국어|문학|독서|화작|언매|비문학/], ['수학', /수학|미적|확률|기하|수[12Ⅰ]/], ['영어', /영어|영단|단어|voca|VOCA|리스닝/], ['한국사', /한국사/],
+    ['과학', /과학|물리|화학|생명|생물|지구|통과/], ['사회', /사회|지리|역사|윤리|정치|경제|통사/]]);
+  const matSubj = new Map((await many(`SELECT id, subject FROM materials WHERE user_id=$1 AND subject <> ''`, [userId]).catch(() => [])).map((m) => /** @type {[string, string]} */ ([String(m.id), String(m.subject)])));
   const subjectOf = (/** @type {any} */ t) => {
     const raw = (t.material_id && matSubj.get(t.material_id)) || '';
     const text = `${raw} ${t.title ?? ''} ${t.category ?? ''}`;

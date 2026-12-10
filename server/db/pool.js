@@ -80,6 +80,7 @@ const workerPool = new Proxy({}, {
 });
 
 const nodePool = config.isWorker ? null : new pg.Pool(poolOptions);
+/** @type {any} */
 export const pool = config.isWorker ? workerPool : nodePool;
 pool.on('error', (err) => logger.error({ err: err.message }, 'postgres pool error'));
 

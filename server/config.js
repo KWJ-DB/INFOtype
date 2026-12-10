@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const workerBindings = /** @type {any} */ (globalThis).__INFOtypeWorkerBindings || {};
+/** @type {Record<string, string | undefined>} */
 const env = {
   ...process.env,
   DATABASE_URL: workerBindings.HYPERDRIVE?.connectionString || process.env.DATABASE_URL,
