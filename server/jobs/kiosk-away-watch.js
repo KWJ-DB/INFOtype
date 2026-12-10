@@ -40,7 +40,7 @@ export async function kioskAwayWatchTick() {
         ORDER BY at DESC
         LIMIT 1
       `, [item.user_id]);
-      if (!current || current.id !== item.id || current.reason || current.detail) return;
+      if (current?.id !== item.id || current?.reason || current?.detail) return;
 
       const place = await whereNow(item.user_id).catch(() => null);
       if (place?.place === 'square' || place?.place === 'other') {
