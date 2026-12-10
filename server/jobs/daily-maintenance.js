@@ -1,6 +1,6 @@
 // @ts-check
 import cron from 'node-cron';
-import { many } from '../db/pool.js';
+import { exec, many } from '../db/pool.js';
 import { todayKST } from '../lib/dates.js';
 import { logger } from '../lib/logger.js';
 
@@ -10,7 +10,14 @@ import { logger } from '../lib/logger.js';
  * - backfill mock-exam study sessions for accurate planner/study totals.
  * Run once daily in the background so list and planner GETs remain read-only and fast.
  */
-async function runDailyMaintenance() {
+export async function runDailyMaintenance() {
+  // Session pruning is normally handled by connect-pg-simple's Node timer. Workers
+  // disable that process timer and prune expired rows from the daily Cron instead.
+  await Promise.all([
+    exec('DELETE FROM user_sessions WHERE expire < now()'),
+    exec(`DELETE FROM public.runtime_locks WHERE expires_at < now() - interval '1 day'`).catch((error) => logger.warn({ err: String(error) }, 'expired runtime lock cleanup failed')),
+  ]).catch((error) => logger.warn({ err: String(error) }, 'database cleanup failed'));
+
   const users = await many(
     'SELECT user_id FROM materials UNION SELECT user_id FROM mock_exam_records',
   );

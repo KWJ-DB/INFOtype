@@ -1,5 +1,5 @@
 // @ts-check
-import { exec, many, one, withAdvisoryLock } from '../db/pool.js';
+import { exec, many, one, tx, withAdvisoryLock } from '../db/pool.js';
 import { getUser, userSettings } from './accounts.js';
 import { uuid } from './crypto.js';
 import { addDays, todayKST, weekdayOf } from './dates.js';
@@ -74,14 +74,27 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
         // academy linking existed; new routines default to an empty weekday list.
         const linkedRules = academyRules.get(String(r.id)) ?? [];
         const savedDays = (r.weekdays || []).map(Number);
-        const nextClassDate = addDays(date, 1);
-        const linkedClassTomorrow = linkedRules.some((rule) =>
-          Number(rule.weekday) === weekdayOf(nextClassDate)
-          && (!rule.valid_from || String(rule.valid_from).slice(0, 10) <= nextClassDate)
-          && (!rule.valid_until || String(rule.valid_until).slice(0, 10) >= nextClassDate));
-        // Linked homework is generated only on the day before an actual, in-range class.
-        // Saved weekdays remain a compatibility fallback only for old unlinked routines.
-        if (linkedRules.length ? !linkedClassTomorrow : !savedDays.includes(wd)) continue;
+        const linkedClassAhead = linkedRules.some((rule) => {
+          for (let offset = 1; offset <= 7; offset++) {
+            const classDate = addDays(date, offset);
+            if (Number(rule.weekday) === weekdayOf(classDate)
+              && (!rule.valid_from || String(rule.valid_from).slice(0, 10) <= classDate)
+              && (!rule.valid_until || String(rule.valid_until).slice(0, 10) >= classDate)) return true;
+          }
+          return false;
+        });
+        // Respect the homework's selected weekday, while requiring a real linked class
+        // within the following week. The homework day can be earlier than the day-before
+        // default; it must not be silently shifted just because the class is linked.
+        const scheduledHomeworkDay = savedDays.length
+          ? savedDays.includes(wd)
+          : linkedRules.some((rule) => {
+              const classDate = addDays(date, 1);
+              return Number(rule.weekday) === weekdayOf(classDate)
+                && (!rule.valid_from || String(rule.valid_from).slice(0, 10) <= classDate)
+                && (!rule.valid_until || String(rule.valid_until).slice(0, 10) >= classDate);
+            });
+        if (!scheduledHomeworkDay || (linkedRules.length && !linkedClassAhead)) continue;
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
         await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
@@ -122,6 +135,12 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
     await foldVocabHomework(userId, today);
     { const { labelVocabDays } = await import('./vocabDays.js'); await labelVocabDays(userId).catch(() => undefined); }
     await collapseRoutineCopies(userId, today);
+    if (made.length) {
+      const { syncLegacyTaskToV2 } = await import('../routes/tasks.js');
+      await tx(async (client) => {
+        for (const taskId of made) await syncLegacyTaskToV2(client, userId, taskId, taskId);
+      });
+    }
     await linkItemOrder(userId, today);
     await linkRoutineOrder(userId, today);
     if (made.length && options.place !== false) {
@@ -217,14 +236,35 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
       AND EXISTS (SELECT 1 FROM academy_homework_links l WHERE l.user_id=t.user_id AND l.routine_id=t.routine_id)
       AND NOT EXISTS (
         SELECT 1 FROM academy_homework_links l
+        JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
         JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
         WHERE l.user_id=t.user_id AND l.routine_id=t.routine_id AND e.category IN ('학원','academy')
-          AND e.weekday=EXTRACT(DOW FROM (COALESCE(t.deadline,t.due_date)+1))
-          AND (e.valid_from IS NULL OR e.valid_from<=COALESCE(t.deadline,t.due_date)+1)
-          AND (e.valid_until IS NULL OR e.valid_until>=COALESCE(t.deadline,t.due_date)+1)
+          AND (
+            (
+              cardinality(COALESCE(r.weekdays::int[], '{}'::int[])) > 0
+              AND EXTRACT(DOW FROM COALESCE(t.deadline,t.due_date))::int = ANY(r.weekdays::int[])
+              AND EXISTS (
+                SELECT 1 FROM generate_series(1,7) AS ahead(n)
+                WHERE e.weekday=EXTRACT(DOW FROM (COALESCE(t.deadline,t.due_date)+ahead.n))::int
+                  AND (e.valid_from IS NULL OR e.valid_from<=COALESCE(t.deadline,t.due_date)+ahead.n)
+                  AND (e.valid_until IS NULL OR e.valid_until>=COALESCE(t.deadline,t.due_date)+ahead.n)
+              )
+            )
+            OR (
+              cardinality(COALESCE(r.weekdays::int[], '{}'::int[])) = 0
+              AND e.weekday=EXTRACT(DOW FROM (COALESCE(t.deadline,t.due_date)+1))::int
+              AND (e.valid_from IS NULL OR e.valid_from<=COALESCE(t.deadline,t.due_date)+1)
+              AND (e.valid_until IS NULL OR e.valid_until>=COALESCE(t.deadline,t.due_date)+1)
+            )
+          )
       )
       AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=t.id)
       AND NOT EXISTS (SELECT 1 FROM study_sessions ss WHERE ss.task_id=t.id)
+      AND NOT EXISTS (
+        SELECT 1 FROM routine_class_shifts sh,
+          LATERAL jsonb_array_elements(COALESCE(sh.log->'moves','[]'::jsonb)) moved
+        WHERE sh.routine_id=t.routine_id AND moved->>'task'=t.id::text
+      )
       AND NOT EXISTS (SELECT 1 FROM material_homework_prompts p WHERE p.user_id=$1 AND p.task_id=t.id)
       AND t.material_page_from IS NULL AND t.material_page_to IS NULL`, [userId,today]);
   // Keep the V2 planner mirror in sync so a soft-dropped legacy duplicate or stale task cannot be re-assigned.

@@ -155,7 +155,8 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
       const hours = focus ? Array.from({ length: 24 }, (_, h) => h * 60).filter((x) => x > slot[0] && x < slot[1]) : [];
       // as late as it goes (단어: the day's last 교시): also right at the end of the gap
       const tail = latest ? [Math.floor((slot[1] - want) / step) * step].filter((x) => x > slot[0]) : [];
-      const pts = [...new Set([slot[0], ...(opts.breaks?.[date] ? starts.filter((x) => x > slot[0] && x < slot[1]) : []), ...hours, ...tail])].sort((a, b) => a - b);
+      const reserveStart = reserveDays[date]?.[0];
+      const pts = [...new Set([slot[0], ...(reserveStart != null && reserveStart > slot[0] && reserveStart < slot[1] ? [reserveStart] : []), ...(opts.breaks?.[date] ? starts.filter((x) => x > slot[0] && x < slot[1]) : []), ...hours, ...tail])].sort((a, b) => a - b);
       for (const p of pts) {
         let start = Math.ceil(Math.max(p, after) / step) * step;
         // 관리형: what fits in one period does not straddle a break (it starts after it instead); longer work runs through
@@ -212,7 +213,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   for (const task of ordered) {
     const need = Math.max(step, Number(task.duration_minutes) || 30);
     // '오늘 마감'은 미룸 표시가 있더라도 밀린 과거 마감보다 먼저 배정한다.
-    const overdue = overdueByDate(task);
+    const overdue = overdueByDate(task) || Boolean(task.late);
     // `notBefore` keeps work off earlier days (e.g. today), unless the task is due before that day anyway.
     // not before what it needs done first
     let first = null;

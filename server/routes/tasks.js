@@ -1,6 +1,5 @@
 // @ts-check
 import { Router } from 'express';
-import { emit } from '../lib/live.js';
 import { buildSet, exec, many, one, tx, withAdvisoryLock } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, isValidDate, todayKST, weekdayOf } from '../lib/dates.js';
@@ -167,12 +166,6 @@ router.post('/checks/reason', async (req, res) => {
   const { notify } = await import('../lib/push.js');
   await notify(req.session.userId, 'parents', { title: '할 일 못 함', body: `${t.start_time ?? ''} ${t.title} · ${reason}`.trim(), tag: `tr-${t.id}` });
   res.json({ ok: true });
-});
-
-// Other open devices (planner, pad, phone) refresh as soon as something here changes.
-router.use((req, res, next) => {
-  if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 400 && req.session?.userId) emit(req.session.userId, { type: 'changed' }); });
-  next();
 });
 
 router.post('/', async (req, res) => {
@@ -543,7 +536,7 @@ const placing = new Map();
 /** Keep planner-v2 aware of legacy tasks created by the legacy splitter.
  * @param {any} client @param {string} userId @param {string} taskId @param {string} [sourceTaskId]
  */
-async function syncLegacyTaskToV2(client, userId, taskId, sourceTaskId = taskId) {
+export async function syncLegacyTaskToV2(client, userId, taskId, sourceTaskId = taskId) {
   await client.query(`INSERT INTO task_items_v2
       (id,user_id,title,description,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,sort_order,completed_at,created_at,updated_at,homework_item_id,task_kind)
     SELECT t.id,t.user_id,t.title,COALESCE(t.description,''),
@@ -555,7 +548,7 @@ async function syncLegacyTaskToV2(client, userId, taskId, sourceTaskId = taskId)
       COALESCE(src.sort_order,0),NULL,COALESCE(src.created_at,t.created_at),now(),
       src.homework_item_id,COALESCE(src.task_kind,'normal')
     FROM tasks t LEFT JOIN task_items_v2 src ON src.id=$3 AND src.user_id=$2
-    WHERE t.id=$1 AND t.user_id=$2
+    WHERE t.id=$1 AND t.user_id=$2 AND NOT t.dropped
     ON CONFLICT(id) DO UPDATE SET
       title=EXCLUDED.title,description=EXCLUDED.description,planned_date=EXCLUDED.planned_date,
       start_time=EXCLUDED.start_time,duration_minutes=EXCLUDED.duration_minutes,deadline=EXCLUDED.deadline,
@@ -596,7 +589,7 @@ async function placeTasks(userId, body) {
   { const { labelVocabDays } = await import('../lib/vocabDays.js'); await labelVocabDays(userId).catch(() => undefined); }
   // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
   // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
-  if (body.replan && !body.ids?.length) {
+  if (!body.ids?.length) {
     const parts = await many(
       `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, COALESCE(deadline, due_date)::text AS deadline_day, category, project_id, assessment_id, routine_id, material_id, routine_item, created_at
          FROM tasks WHERE user_id=$1 AND completed=false AND title ~ '\\s\\((\\d+/\\d+|남은 \\d+분)\\)$'
@@ -634,7 +627,7 @@ async function placeTasks(userId, body) {
     params,
   );
   if (!tasks.length) {
-    const moved = body.noFix || !(body.replan || body.fix) ? 0 : await fixOverlaps(userId, from, to, null, true).catch(() => 0);
+    const moved = body.noFix ? 0 : await fixOverlaps(userId, from, to, null, true).catch(() => 0);
     return { placed: [], unplaced: [], remaining: {}, message: moved ? `겹친 할 일 ${moved}개를 빈 시간으로 옮겼어요.` : '시간을 정할 할 일이 없어요.' };
   }
   // 반복 숙제 with chosen weekdays: placed on those days only
@@ -689,7 +682,7 @@ async function placeTasks(userId, body) {
   // every task is over by 23:50
   const DAY_END = 23 * 60 + 50;
   /** @type {Record<string, [number, number][]>} */
-  const free = Object.fromEntries(Object.entries(/** @type {Record<string, [number, number][]>} */ (free0)).map(([d, list]) => [d, list.map(([a, b]) => /** @type {[number, number]} */ ([a, Math.min(b, DAY_END)])).filter(([a, b]) => b > a)]));
+  const free = /** @type {Record<string, [number, number][]>} */ (Object.fromEntries(Object.entries(/** @type {Record<string, [number, number][]>} */ (free0)).map(([d, list]) => [d, list.map(([a, b]) => /** @type {[number, number]} */ ([a, Math.min(b, DAY_END)])).filter(([a, b]) => b > a)])));
   // 매일 고정, the same 교시 every day counted from the last: 단어 last, then the daily homework (매3비 …, 5 days a week
   // or more, not a 학원's) before it in the order they were made; the 교시 before those is kept for 밀린 것
   const daily = (await many(`SELECT r.id FROM task_routines r WHERE r.user_id=$1 AND r.vocab_book_id IS NULL AND cardinality(r.weekdays) >= 5
@@ -711,7 +704,7 @@ async function placeTasks(userId, body) {
   }
   await exec(`UPDATE tasks SET start_time='23:00', duration_minutes=$2, fixed=true, updated_at=now() WHERE user_id=$1 AND completed=false AND NOT all_day
     AND vocab_book_id IS NOT NULL AND routine_id IS NOT NULL AND start_time IS NOT NULL AND (start_time <> '23:00' OR duration_minutes <> $2) AND due_date BETWEEN $3 AND $4`, [userId, VOCAB_LEN, from, to]).catch(() => undefined);
-  for (const d of Object.keys(free)) free[d] = free[d].flatMap(([a, b]) => (b <= VOCAB_AT || a >= VOCAB_AT + VOCAB_LEN ? [[a, b]] : [...(a < VOCAB_AT ? [[a, VOCAB_AT]] : []), ...(b > VOCAB_AT + VOCAB_LEN ? [[VOCAB_AT + VOCAB_LEN, b]] : [])]));
+  for (const d of Object.keys(free)) free[d] = /** @type {[number, number][]} */ (free[d].flatMap(([a, b]) => (b <= VOCAB_AT || a >= VOCAB_AT + VOCAB_LEN ? [[a, b]] : [...(a < VOCAB_AT ? [[a, VOCAB_AT]] : []), ...(b > VOCAB_AT + VOCAB_LEN ? [[VOCAB_AT + VOCAB_LEN, b]] : [])])));
   // End of each day's classes (homework is placed after it when it can be).
   /** @type {Record<string, number>} */
   const afterByDate = {};
@@ -737,7 +730,7 @@ async function placeTasks(userId, body) {
     }
   }
   // 다시 배정 with 관리형 periods: today's periods left from now on are used too
-  const notBefore = today;
+  const notBefore = settings.autoPlaceNextDay === false ? today : addDays(today, 1);
   // homework that needs other homework first: where the already-timed open ones end
   const needs = [...new Set(tasks.flatMap((/** @type {any} */ t) => t.after_ids ?? []))];
   /** @type {Record<string, { date: string, end: number }>} */
@@ -763,20 +756,22 @@ async function placeTasks(userId, body) {
     free[d] = /** @type {[number, number][]} */ (free[d].flatMap(([x, y]) => (y <= a || x >= b ? [[x, y]] : [...(x < a ? [[x, a]] : []), ...(y > b ? [[b, y]] : [])])));
   }
   // 과목 균형: each task's subject (its book's, else from its title), and how much a weak subject (by 모의고사) gets
-  const SUBJ = [['국어', /국어|문학|독서|화작|언매|비문학/], ['수학', /수학|미적|확률|기하|수[12Ⅰ]/], ['영어', /영어|영단|단어|voca|VOCA|리스닝/], ['한국사', /한국사/],
-    ['과학', /과학|물리|화학|생명|생물|지구|통과/], ['사회', /사회|지리|역사|윤리|정치|경제|통사/]];
-  const matSubj = new Map((await many(`SELECT id, subject FROM materials WHERE user_id=$1 AND subject <> ''`, [userId]).catch(() => [])).map((m) => [m.id, String(m.subject)]));
+  const SUBJ = /** @type {[string, RegExp][]} */ ([['국어', /국어|문학|독서|화작|언매|비문학/], ['수학', /수학|미적|확률|기하|수[12Ⅰ]/], ['영어', /영어|영단|단어|voca|VOCA|리스닝/], ['한국사', /한국사/],
+    ['과학', /과학|물리|화학|생명|생물|지구|통과/], ['사회', /사회|지리|역사|윤리|정치|경제|통사/]]);
+  const matSubjEntries = (await many(`SELECT id, subject FROM materials WHERE user_id=$1 AND subject <> ''`, [userId]).catch(() => [])).map((m) => /** @type {[string, string]} */ ([String(m.id), String(m.subject)]));
+  const matSubj = new Map(/** @type {[string, string][]} */ (matSubjEntries));
   const subjectOf = (/** @type {any} */ t) => {
     const raw = (t.material_id && matSubj.get(t.material_id)) || '';
     const text = `${raw} ${t.title ?? ''} ${t.category ?? ''}`;
-    return (SUBJ.find(([, re]) => re.test(text)) ?? [raw || null])[0];
+    const matched = SUBJ.find(([, re]) => re.test(text));
+    return matched ? matched[0] : (raw || null);
   };
   for (const t of /** @type {any[]} */ (tasks)) t.subject = subjectOf(t);
   const { subjectWeights } = await import('../lib/coach.js');
   const sw = await subjectWeights(userId).catch(() => ({}));
   /** @type {Record<string, number>} */
   const subjectWeight = {};
-  for (const [k, v] of Object.entries(sw)) { const s0 = (SUBJ.find(([, re]) => re.test(k)) ?? [k])[0]; subjectWeight[String(s0)] = Math.max(subjectWeight[String(s0)] ?? 1, Number(v)); }
+  for (const [k, v] of Object.entries(sw)) { const matched = SUBJ.find(([, re]) => re.test(k)); const s0 = matched ? matched[0] : k; subjectWeight[String(s0)] = Math.max(subjectWeight[String(s0)] ?? 1, Number(v)); }
   const result = autoPlace(/** @type {any[]} */ (tasks), free, { subjectWeight, breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus });
   // Every task must be placed as one uninterrupted block at its full saved duration.
   // One that could only go in pieces stays without a time (the rest are still placed: one never holds back all the others,

@@ -4,8 +4,9 @@
  * save like any other (passkey); ending only closes the open one (no prompt, so it can end itself when the time is up).
  */
 import { seatChanged, seatVer, seatWait } from '../lib/seatBus.js';
+import { waitLiveSequence } from '../lib/live.js';
 import { Router } from 'express';
-import { exec, many, one, withAdvisoryLock } from '../db/pool.js';
+import { exec, many, one, trackRequestTask, withAdvisoryLock } from '../db/pool.js';
 import { parse, z, zText } from '../lib/validate.js';
 import { badRequest } from '../lib/errors.js';
 import { recordStudySession } from './study.js';
@@ -13,6 +14,7 @@ import { randomToken, uuid } from '../lib/crypto.js';
 import { notify } from '../lib/push.js';
 import crypto from 'node:crypto';
 import { smallUpload } from '../middleware.js';
+import { config } from '../config.js';
 
 const router = Router();
 
@@ -87,8 +89,12 @@ export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) 
   const end = new Date(from); end.setUTCMinutes(0, 0, 0); end.setUTCHours(end.getUTCHours() + 1);
   return from.getUTCMinutes() >= 50 && to <= end;
 }
-/** away up to 15 minutes is 자리 비움; longer is 퇴실 (no 외출 any more) */
-export function awayKind(/** @type {number} */ durationMs) { return durationMs <= 15 * 60 * 1000 ? 'away' : 'left'; }
+/** Up to 15 minutes is 자리비움; 15 minutes to 2 hours is 외출; 2 hours or more is 퇴실. */
+export function awayKind(/** @type {number} */ durationMs) {
+  if (durationMs <= 15 * 60 * 1000) return 'away';
+  if (durationMs < 2 * 60 * 60 * 1000) return 'outing';
+  return 'left';
+}
 export function isAutomaticBreak(/** @type {number} */ durationMs, /** @type {Date} */ awayAt, /** @type {Date} */ backAt) {
   return inBreak(awayAt, backAt);
 }
@@ -137,7 +143,7 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
   }
   // the parents hear only what is sure: 자리 비움 once it has lasted three minutes (still away then), and 착석 when
   // they were told of the 비움 (or it is the first sitting down of a stay); a face lost for a moment never reaches them
-  if (state === 'away') {
+  if (state === 'away' && !config.isWorker) {
     const t = setTimeout(() => {
       void (async () => {
         const now = await one(`SELECT id FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null);
@@ -156,8 +162,24 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
     t.unref?.();
   } else {
     const told = last?.kind === 'away' ? await one(`SELECT detail FROM kiosk_seat WHERE id=$1`, [last.id]).catch(() => null) : null;
+    // Cron checks every minute on Workers. If the student returns just after the
+    // three-minute threshold but before the next Cron tick, record the same away
+    // notice here before the return notice (only if the away row was not suppressed).
+    let awayWasTold = told?.detail === 'told';
+    if (last?.kind === 'away' && last.reason === '' && awayMs != null && awayMs >= 3 * 60_000 && !awayWasTold) {
+      const marked = await one(
+        `UPDATE kiosk_seat SET detail='told'
+         WHERE id=$1 AND reason='' AND detail=''
+         RETURNING at`,
+        [last.id],
+      );
+      if (marked) {
+        awayWasTold = true;
+        await notify(userId, 'parents', { title: '자리 비움', body: `${hm(new Date(marked.at))}부터`, tag: 'seat' }).catch(() => undefined);
+      }
+    }
     const first = !last || last.kind !== 'away' || Date.now() - new Date(last.at).getTime() > 2 * 3600e3;
-    if (first || told?.detail === 'told' || (awayMs != null && awayMs >= 3 * 60_000)) {
+    if (first || awayWasTold || (awayMs != null && awayMs >= 3 * 60_000)) {
       // where: the room and the seat (클래스룸1 C.S05)
       const { whereNow } = await import('../lib/greenlamp.js');
       const w = /** @type {any} */ (await whereNow(userId).catch(() => null));
@@ -240,7 +262,9 @@ router.get('/kiosk/where', async (req, res) => {
   const { whereNow, glSeatNow, syncGreenlamp } = await import('../lib/greenlamp.js');
   if (req.query.fresh && Date.now() - (freshAt.get(req.session.userId) ?? 0) >= 10_000) {
     freshAt.set(req.session.userId, Date.now());
-    await Promise.race([syncGreenlamp(req.session.userId).catch(() => null), new Promise((r) => setTimeout(r, 8000))]);
+    const sync = syncGreenlamp(req.session.userId).catch(() => null);
+    trackRequestTask(sync);
+    await Promise.race([sync, new Promise((r) => setTimeout(r, 8000))]);
   }
   const [w, assigned] = await Promise.all([whereNow(req.session.userId), glSeatNow(req.session.userId).catch(() => false)]);
   res.json(w ? { ...w, assigned } : w);
@@ -248,7 +272,7 @@ router.get('/kiosk/where', async (req, res) => {
 
 router.post('/kiosk/seat', async (req, res) => {
   const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
-  // 착석 only with a seat given by 그린램프
+  // A kiosk seat is valid only while Green Lamp confirms the student has a seat.
   if (state === 'seated') { const { glSeatNow } = await import('../lib/greenlamp.js'); if (!(await glSeatNow(req.session.userId))) return res.json({ ok: true, ignored: true, away: null, awayId: null }); }
   const r = await recordSeat(req.session.userId, state);
   res.json(r);
@@ -383,14 +407,16 @@ router.get('/kiosk/seat-log', async (req, res) => {
   const start = Date.parse(`${todayKST(reset)}T00:00:00+09:00`) + reset * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
   // ?since=<version>: wake immediately on a seat change; otherwise reuse one held request for up to 15 seconds.
-  await seatWait(req.session.userId, Number(req.query.since) || 0, 750);
+  const seatVersion = config.isWorker
+    ? await waitLiveSequence(req.session.userId, Number(req.query.since) || 0, 5_000)
+    : (await seatWait(req.session.userId, Number(req.query.since) || 0, 750), seatVer(req.session.userId));
   const [log, current] = await Promise.all([
     seatLog(req.session.userId, start, start + 86400e3),
     currentSeat(req.session.userId),
   ]);
   const { whereNow } = await import('../lib/greenlamp.js');
   const where = req.query.v ? await whereNow(req.session.userId).catch(() => null) : null;
-  res.json(req.query.v ? { ver: seatVer(req.session.userId), log, current: loungeIfNotAtDesk(current, where), where } : log);
+  res.json(req.query.v ? { ver: seatVersion, log, current: loungeIfNotAtDesk(current, where), where } : log);
 });
 
 /** 'seated' held without a face while 그린램프 has the student in the lounge or 스퀘어: not at the desk. */

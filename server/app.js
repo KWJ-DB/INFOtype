@@ -8,7 +8,7 @@ import session from 'express-session';
 import PgSession from 'connect-pg-simple';
 import helmet from 'helmet';
 import { config } from './config.js';
-import { pool } from './db/pool.js';
+import { deferAfterResponse, didEmitLive, pool, requestPoolMiddleware } from './db/pool.js';
 import { logger } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
 import { cachedStore } from './lib/session-store.js';
@@ -49,12 +49,14 @@ import greenlampRoutes from './routes/greenlamp.js';
 import { publicRoutes as parentPublic, studentRoutes as parentStudent } from './routes/parent.js';
 import { planGate, replayRoutes, setReplayRoutes } from './lib/plans.js';
 import { clearBusy } from './routes/schedule.js';
-import { emit, subscribe } from './lib/live.js';
+import { broadcastLive, bumpLiveSequence, liveSequence, subscribe } from './lib/live.js';
 import homeCameraRoutes from './routes/home-camera.js';
 import mockExamRoutes, { serveMockFile } from './routes/mock-exams.js';
 
 export function createApp() {
   const app = express();
+  // Start the request-local Worker DB context before session middleware touches Postgres.
+  app.use(requestPoolMiddleware);
   app.disable('x-powered-by');
   app.set('trust proxy', config.isProd ? 1 : false);
 
@@ -115,7 +117,9 @@ export function createApp() {
     next();
   });
 
-  const PgStore = /** @type {ReturnType<typeof PgSession>} */ (cachedStore(PgSession(session)));
+  // Worker isolates do not share process memory: use the database-backed store directly there.
+  const Store = config.isWorker ? PgSession(session) : cachedStore(PgSession(session));
+  const PgStore = /** @type {ReturnType<typeof PgSession>} */ (Store);
   app.use(
     session({
       name: 'infotype.sid',
@@ -123,7 +127,7 @@ export function createApp() {
       resave: false,
       saveUninitialized: false,
       rolling: true,
-      store: new PgStore({ pool, tableName: 'user_sessions', createTableIfMissing: true, pruneSessionInterval: config.isTest ? false : 60 * 15 }),
+      store: new PgStore({ pool, tableName: 'user_sessions', createTableIfMissing: !config.isWorker, pruneSessionInterval: config.isWorker || config.isTest ? false : 60 * 15 }),
       cookie: { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 1000 * 60 * 60 * 12 },
     }),
   );
@@ -158,14 +162,17 @@ export function createApp() {
   app.use('/api', requireAuth, csrfGuard, carryOverMiddleware);
   // One authenticated event stream per device. Mutations broadcast to every open
   // student/parent/kiosk screen so cached views refresh without slow polling.
-  app.get('/api/live', (req, res) => subscribe(req.session.userId, req, res));
-  app.use('/api', (req, res, next) => {
-    if (req.method === 'GET') return next();
-    const userId = req.session?.userId;
-    if (userId) res.on('finish', () => {
-      if (res.statusCode < 400) emit(userId, { type: 'changed' });
-    });
-    next();
+  app.get('/api/live', (req, res) => {
+    // A long-lived SSE request keeps a Worker invocation alive and consumes its CPU
+    // budget for heartbeats. Workers use the durable 15-second change cursor instead.
+    if (config.isWorker) return res.status(204).end();
+    return subscribe(req.session.userId, req, res);
+  });
+  // The cursor is stored in Postgres so devices routed to different Worker isolates
+  // still notice each other's successful saves.
+  app.get('/api/live/state', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ sequence: await liveSequence(req.session.userId) });
   });
   // any save drops the kept timetable answers of that student (before and after it runs)
   app.use('/api', (req, res, next) => {
@@ -175,12 +182,33 @@ export function createApp() {
   });
   // Camera-pairing messages contain no saved user data; keep this ephemeral transport
   // session/CSRF protected without triggering a passkey prompt every polling cycle.
-  app.use('/api/home-camera', homeCameraRoutes);
+  // Raspberry Pi home-camera pairing is intentionally not part of the Worker migration.
+  if (!config.isWorker) app.use('/api/home-camera', homeCameraRoutes);
   // turning notifications on (and the parent links list) needs no keychain prompt; making or deleting links does
   app.use('/api', (req, res, next) => (req.method === 'GET' || req.path.startsWith('/push/') ? parentStudent(req, res, next) : next()));
   app.use('/api', requireRecentPasskey);
   // a repeating plan changes only with a parent's approval (once a parent has claimed a link)
   app.use('/api', planGate);
+  // Persist a per-user cursor before each authorised write is processed. This lets
+  // clients connected to another Worker isolate detect the completed save.
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'GET' || !req.session?.userId) return next();
+    const userId = req.session.userId;
+    const runAfterResponse = deferAfterResponse();
+    const finishLiveUpdate = () => {
+      if (res.statusCode < 400 && !didEmitLive()) {
+        runAfterResponse(async () => {
+          const sequence = await bumpLiveSequence(userId);
+          broadcastLive(userId, { type: 'changed', sequence });
+        });
+      } else {
+        runAfterResponse(async () => undefined);
+      }
+    };
+    res.once('finish', finishLiveUpdate);
+    res.once('close', () => runAfterResponse(async () => undefined));
+    next();
+  });
   setReplayRoutes(replayRoutes({ tasks: taskRoutes, schedule: scheduleRoutes, me: meRoutes, parent: parentStudent }));
   app.use('/api', parentStudent);
   // Apple Calendar is no longer written to automatically: the site's own schedule is the calendar.
@@ -216,7 +244,7 @@ export function createApp() {
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 
   // Optional single-host mode: serve the built web app when present.
-  if (fs.existsSync(path.join(config.webDist, 'index.html'))) {
+  if (!config.isWorker && fs.existsSync(path.join(config.webDist, 'index.html'))) {
     app.use(express.static(config.webDist, { index: false, maxAge: '1y', immutable: true, setHeaders: noCacheHtml }));
     app.get('/{*splat}', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');

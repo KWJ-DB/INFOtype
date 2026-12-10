@@ -11,10 +11,13 @@ async function users() {
     UNION SELECT user_id FROM materials WHERE target_date IS NOT NULL AND status <> 'done'`)).map((r) => r.user_id);
 }
 
-/** 관리형: planned times checked (X kept), starts announced, the day's leftovers moved on — every 5 minutes. */
+/** 관리형 task monitor tick, shared by Node cron and Cloudflare Cron Triggers. */
+export async function taskWatchTick() {
+  for (const userId of await users().catch(() => [])) await watchUser(userId).catch((err) => logger.warn({ userId, err: err.message }, 'task watch failed'));
+}
+
+/** Managed tasks checked every five minutes. */
 export function startTaskWatch() {
-  const job = cron.schedule('*/5 * * * *', async () => {
-    for (const userId of await users().catch(() => [])) await watchUser(userId).catch((err) => logger.warn({ userId, err: err.message }, 'task watch failed'));
-  }, { timezone: 'Asia/Seoul' });
+  const job = cron.schedule('*/5 * * * *', taskWatchTick, { timezone: 'Asia/Seoul' });
   return { stop: () => job.stop() };
 }

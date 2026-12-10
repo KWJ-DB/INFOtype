@@ -56,7 +56,7 @@ router.post('/', async (req, res) => {
     [eventKey, req.session.userId, title, kind],
   );
   if (row) {
-    emit(req.session.userId, { type: 'animation', event: row });
+    await emit(req.session.userId, { type: 'animation', event: row });
     // Keep only a short recent window; this is an animation signal, not an activity archive.
     await many('DELETE FROM animation_events WHERE user_id=$1 AND id < $2', [req.session.userId, Math.max(0, Number(row.id)-300)]);
   }

@@ -33,16 +33,16 @@ test('away only inside the break (:50 to the hour) is 쉬는 시간', async () =
 test('15분 이내 복귀 또는 :50부터 다음 정각까지 복귀는 자동 쉬는 시간', async () => {
   const { isAutomaticBreak } = await import('../server/routes/kiosk.js');
   const t = (/** @type {string} */ hm) => new Date(`2026-11-29T${hm}:00+09:00`);
-  assert.equal(isAutomaticBreak(15 * 60_000, t('13:10'), t('13:25')), true);
+  assert.equal(isAutomaticBreak(15 * 60_000, t('13:10'), t('13:25')), false);
   assert.equal(isAutomaticBreak(15 * 60_000 + 1, t('13:10'), t('13:25')), false);
   assert.equal(isAutomaticBreak(30 * 60_000, t('13:52'), t('14:00')), true);
 });
 
-test('자리 비움은 15분까지, 그보다 길면 퇴실 (외출 없음)', async () => {
+test('자리비움은 15분까지, 15분 초과 2시간 미만은 외출, 2시간부터 퇴실', async () => {
   const { awayKind } = await import('../server/routes/kiosk.js');
   assert.equal(awayKind(1), 'away');
   assert.equal(awayKind(15 * 60_000), 'away');
-  assert.equal(awayKind(15 * 60_000 + 1), 'left');
+  assert.equal(awayKind(15 * 60_000 + 1), 'outing');
   assert.equal(awayKind(2 * 60 * 60_000), 'left');
   assert.equal(awayKind(3 * 60 * 60_000), 'left');
 });

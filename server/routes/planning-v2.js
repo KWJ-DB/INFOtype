@@ -604,12 +604,12 @@ async function createAssignmentPlan(uid,input){
    });
   }
  }
- const estimatePairs=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>({subject:row.subject??'',taskKind:row.task_kind??'normal'}));
+ const estimatePairs=taskRows.filter(row=>(!row.start_time||input.replan)&&!row.all_day).map(row=>({subject:row.subject??'',taskKind:row.task_kind??'normal'}));
  const estimates=await planningTaskEstimates(uid,estimatePairs);
  const examBySubject=new Map(subjectExams.filter(x=>x.subject).map(x=>[String(x.subject),String(x.exam_date).slice(0,10)]));
  const planningToday=todayKST();
  const dayDistance=(date)=>Math.max(0,Math.ceil((Date.parse(date+'T00:00:00Z')-Date.parse(planningToday+'T00:00:00Z'))/86400000));
- const tasks=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>{
+ const tasks=taskRows.filter(row=>(!row.start_time||input.replan)&&!row.all_day).map(row=>{
   const subject=String(row.subject??'');
   const examDate=row.exam_deadline?String(row.exam_deadline).slice(0,10):(examBySubject.get(subject)??'');
   const daysToExam=examDate?dayDistance(examDate):null;
@@ -641,8 +641,10 @@ async function createAssignmentPlan(uid,input){
    urgencyScore:Math.max(daysToExam==null?0:Math.max(0,(row.exam_deadline?120:80)-daysToExam*2),Math.max(0,60-daysToDue)),
    focusByHour:subjectFocus[subject]??{},
    // Re-run original placement rules after postponing an incomplete task; do not pin it to tomorrow.
-   manualDate:row.planned_date?String(row.planned_date).slice(0,10):undefined,
-   keepDate:true
+   manualDate:row.planned_date&&!routineHomework?String(row.planned_date).slice(0,10):undefined,
+   // Keep a manually chosen date only when one exists; fresh tasks need an initial day assignment.
+   // Routine homework's legacy planned_date is its due-day placeholder, not a manually fixed placement.
+   keepDate:Boolean(row.planned_date && !routineHomework)
   };
  });
  /** @type {Record<number,number>} */
@@ -681,19 +683,33 @@ router.post('/assignment/preview',async(req,res)=>{
  res.json(result);
 });
 router.post('/assignment/apply',async(req,res)=>{
- // One placer for every screen: the task list's own (the one the kiosk, the timetable and the background pass use), so
- // two placers never write over each other's times. The planner rows follow what it decided.
  const input=parse(assignmentInput,req.body),uid=req.session.userId;
- const {autoPlaceTasks}=await import('./tasks.js');
- const r=await autoPlaceTasks(uid,{from:input.from,to:input.to,replan:input.replan,fix:input.replan,fromToday:true});
- await exec(`UPDATE task_items_v2 v SET start_time=t.start_time::time,planned_date=t.due_date,updated_at=now()
-   FROM tasks t WHERE t.id=v.id AND t.user_id=v.user_id AND v.user_id=$1 AND v.origin='legacy' AND v.status IN ('todo','in_progress')
-     AND (v.start_time IS DISTINCT FROM t.start_time::time OR v.planned_date IS DISTINCT FROM t.due_date)`,[uid]).catch(()=>undefined);
- const placed=Array.isArray(r?.placed)?r.placed:[];
- const unplaced=(Array.isArray(r?.unplaced)?r.unplaced:[]).map((/** @type {any} */ x)=>({taskId:typeof x==='string'?x:x.id,reason:'빈 시간이 없어요'}));
- res.json({from:input.from,to:input.to,applied:placed,unplaced,entryPlans:[],skipped:0,message:r?.message??''});
+ const plan=await createAssignmentPlan(uid,input);
+ const applied=[];
+ await tx(async client=>{
+  for(const p of plan.placements){
+   const row=(await client.query(`UPDATE task_items_v2
+      SET planned_date=$3,start_time=$4,updated_at=now()
+      WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress')
+        AND ($5::boolean OR start_time IS NULL)
+      RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
+    [p.taskId,uid,p.date,p.start,input.replan])).rows[0];
+   if(!row)continue;
+   if(row.origin==='legacy'){
+    await client.query(`UPDATE tasks SET due_date=$3,start_time=$4,updated_at=now()
+      WHERE id=$1 AND user_id=$2 AND completed=false AND ($5::boolean OR start_time IS NULL)`,
+     [row.id,uid,p.date,p.start,input.replan]);
+   }
+   await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
+      VALUES($1,$2,'task',$3,'task_placed',$4)`,
+    [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason??''})]);
+   applied.push({...p,id:row.id,title:row.title,planned_date:String(row.planned_date).slice(0,10),start_time:String(row.start_time).slice(0,5)});
+  }
+ });
+ const unplaced=(plan.unplaced??[]).map(x=>({taskId:x.taskId,reason:x.reason??'빈 시간이 없어요'}));
+ res.json({from:input.from,to:input.to,applied,unplaced,entryPlans:plan.entryPlans,skipped:0,
+  message:applied.length?`${applied.length}개 할 일을 각각 연속된 시간으로 배정했어요.`:'배정할 수 있는 할 일이 없어요.'});
 });
-
 
 router.patch('/homework-items/:id/progress',async(req,res)=>{
  const b=parse(z.object({completed:z.boolean().optional(),completed_ranges:z.array(zInt(0,100000)).optional()}),req.body);

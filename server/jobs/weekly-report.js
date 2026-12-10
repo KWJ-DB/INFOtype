@@ -18,10 +18,12 @@ export async function sendWeekly(/** @type {string} */ userId) {
   });
 }
 
+export async function weeklyReportTick() {
+  const users = (await many('SELECT DISTINCT user_id FROM parent_links').catch(() => [])).map((r) => r.user_id);
+  for (const u of users) await sendWeekly(u).catch((err) => logger.warn({ userId: u, err: err.message }, 'weekly report failed'));
+}
+
 export function startWeeklyReport() {
-  const job = cron.schedule('20 8 * * 1', async () => {
-    const users = (await many('SELECT DISTINCT user_id FROM parent_links').catch(() => [])).map((r) => r.user_id);
-    for (const u of users) await sendWeekly(u).catch((err) => logger.warn({ userId: u, err: err.message }, 'weekly report failed'));
-  }, { timezone: 'Asia/Seoul' });
+  const job = cron.schedule('20 8 * * 1', weeklyReportTick, { timezone: 'Asia/Seoul' });
   return { stop: () => job.stop() };
 }

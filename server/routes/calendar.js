@@ -17,7 +17,7 @@ import { smallUpload } from '../middleware.js';
 import { busyForRange } from './schedule.js';
 import { categoryOf } from '../lib/classify.js';
 import { isSaturdayOff, schoolMeals } from './school.js';
-import { renderWidget } from '../lib/widget-image.js';
+import { renderWidget, widgetSvg } from '../lib/widget-image.js';
 import { livePage } from '../lib/widget-live.js';
 import { weekPage } from '../lib/week-page.js';
 
@@ -302,7 +302,10 @@ export async function publicFeed(req, res) {
       res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'");
       return res.type('text/html; charset=utf-8').send(livePage(data.live));
     }
-    if (kind === 'png') return res.type('image/png').send(renderWidget(data.image));
+    if (kind === 'png') {
+      if (config.isWorker) return res.type('image/svg+xml').send(widgetSvg(data.image));
+      return res.type('image/png').send(await renderWidget(data.image));
+    }
     return kind === 'html' ? res.type('text/html; charset=utf-8').send(widgetHtml(data)) : res.type('text/plain; charset=utf-8').send(data.text);
   }
   const today = todayKST();
@@ -531,7 +534,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
          RETURNING id,event_key,title,kind,created_at`,
         [eventKey, user.id, title, kind],
       );
-      if (row) emit(user.id, { type: 'animation', event: row });
+      if (row) await emit(user.id, { type: 'animation', event: row });
       return res.status(row ? 201 : 200).json(row ?? { duplicate: true });
     }
     case 'active': return res.json(await scanActions.active(user.id));

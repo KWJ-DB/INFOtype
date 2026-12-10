@@ -1,5 +1,6 @@
 // @ts-check
-import 'dotenv/config';
+// Local Node deployments load .env; Workers receive variables/secrets from bindings.
+if (!(/** @type {any} */ (globalThis).__INFOtypeWorkerBindings)?.__INFOtypeWorker) await import('dotenv/config');
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +8,13 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const env = process.env;
+const workerBindings = /** @type {any} */ (globalThis).__INFOtypeWorkerBindings || {};
+/** @type {Record<string, string | undefined>} */
+const env = Object.assign({}, process.env, {
+  DATABASE_URL: workerBindings.HYPERDRIVE?.connectionString || process.env.DATABASE_URL,
+});
+const isWorker = workerBindings.__INFOtypeWorker === true;
+const hasHyperdrive = Boolean(workerBindings.HYPERDRIVE?.connectionString);
 const NODE_ENV = env.NODE_ENV || 'development';
 const isProd = NODE_ENV === 'production';
 const isTest = NODE_ENV === 'test';
@@ -67,6 +74,7 @@ export const config = Object.freeze({
   env: NODE_ENV,
   isProd,
   isTest,
+  isWorker,
   port,
   baseUrl,
   rpId: resolveRpId(env.RP_ID, baseUrl),
@@ -75,10 +83,10 @@ export const config = Object.freeze({
   sessionSecret: env.SESSION_SECRET || 'local-development-secret-change-me-before-deploy',
   encryptionKey: loadEncryptionKey(),
   databaseUrl: env.DATABASE_URL || 'postgres://localhost:5432/infotype',
-  databaseSsl: env.DATABASE_SSL === 'disable' ? false : (env.DATABASE_SSL === 'require' || isProd || /supabase\.(co|com)/.test(env.DATABASE_URL || '')),
+  databaseSsl: hasHyperdrive ? false : (env.DATABASE_SSL === 'disable' ? false : (env.DATABASE_SSL === 'require' || isProd || /supabase\.(co|com)/.test(env.DATABASE_URL || ''))),
   // Supabase session pooler caps clients at 15; leave headroom for other services and
   // transient parallel requests instead of letting one API instance exhaust the pool.
-  databasePoolMax: Math.min(10, Math.max(2, Number(env.DATABASE_POOL_MAX || 5))),
+  databasePoolMax: isWorker ? 1 : Math.min(10, Math.max(2, Number(env.DATABASE_POOL_MAX || 5))),
   initialRegistrationSecret: env.INITIAL_REGISTRATION_SECRET || '',
   allowAdditionalUsers: env.ALLOW_ADDITIONAL_USERS !== 'false',
   storage: {

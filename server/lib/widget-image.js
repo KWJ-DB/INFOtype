@@ -1,5 +1,4 @@
 // @ts-check
-import { Resvg } from '@resvg/resvg-js';
 import { fileURLToPath } from 'node:url';
 
 const FONT_DIR = fileURLToPath(new URL('../assets/fonts/', import.meta.url));
@@ -100,8 +99,11 @@ export function widgetSvg(d) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}"><rect width="${W}" height="${height}" fill="${C.bg}"/>${out.join('')}</svg>`;
 }
 
-/** @returns {Buffer} */
-export function renderWidget(/** @type {Parameters<typeof widgetSvg>[0]} */ data) {
+export async function renderWidget(/** @type {Parameters<typeof widgetSvg>[0]} */ data) {
+  // This native renderer is used by the Node deployment only. Cloudflare Workers
+  // return the same vector artwork as SVG and do not bundle a native binary.
+  const rendererPackage = '@resvg/resvg-js';
+  const { Resvg } = await import(rendererPackage);
   const resvg = new Resvg(widgetSvg(data), {
     fitTo: { mode: 'width', value: W },
     font: { fontFiles: [`${FONT_DIR}Pretendard-Bold.otf`, `${FONT_DIR}Pretendard-Medium.otf`], loadSystemFonts: false, defaultFontFamily: 'Pretendard' },

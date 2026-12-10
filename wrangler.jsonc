@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "infotype",
+  "main": "server/cloudflare-worker.js",
+  "compatibility_date": "2026-12-11",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
+  ],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "NODE_ENV": "production",
+    "BASE_URL": "https://infotype.pages.dev",
+    "RP_ID": "infotype.pages.dev"
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "39b028c79a92413f883176f961776fd0"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "* * * * *",
+      "*/5 * * * *",
+      "*/10 * * * *"
+    ]
+  }
+}
