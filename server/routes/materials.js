@@ -289,7 +289,7 @@ export async function linkAcademyByTitle(userId, title, routineId, on) {
      WHERE l.user_id=$1 AND e.category='학원' AND e.title=$2 ORDER BY r.title`, [userId, title]);
   if (!routineId || on === false) {
     await clear(routineId && isId(routineId) ? routineId : null);
-    emit(userId, { type: 'changed' });
+    await emit(userId, { type: 'changed' });
     return { ok: true, linked: 0, routine_id: null, routine_title: null, routines: await linked() };
   }
   const routine = await one('SELECT id,title FROM task_routines WHERE id=$1 AND user_id=$2', [routineId, userId]);
@@ -301,7 +301,7 @@ export async function linkAcademyByTitle(userId, title, routineId, on) {
     VALUES($1,$2,$3,now()) ON CONFLICT DO NOTHING`, [userId, r.id, routine.id]);
   const { ensureRoutineTasks } = await import('../lib/routines.js');
   await ensureRoutineTasks(userId);
-  emit(userId, { type: 'changed' });
+  await emit(userId, { type: 'changed' });
   return { ok: true, linked: rows.length, routine_id: routine.id, routine_title: routine.title, routines: await linked() };
 }
 
@@ -619,7 +619,7 @@ export const scanActions = {
       : await one(`UPDATE material_sessions SET paused_seconds=paused_seconds + GREATEST(0, EXTRACT(EPOCH FROM now()-paused_at))::int, paused_at=NULL WHERE user_id=$1 AND ended_at IS NULL AND paused_at IS NOT NULL RETURNING id`, [userId]);
     if (row) await one(`INSERT INTO animation_events(event_key,user_id,title,kind) VALUES ($1,$2,$3,'pause') ON CONFLICT DO NOTHING RETURNING id`, [uuid(), userId, on ? '일시정지' : '다시 시작']).catch(() => null);
     const active = await scanActions.active(userId);
-    if (row) emit(userId, { type: 'active', active });
+    if (row) await emit(userId, { type: 'active', active });
     return { ok: Boolean(row), active };
   },
   /** The sitting in progress, if any (shown as a bar on every screen). */
@@ -1209,7 +1209,7 @@ for (const k of /** @type {const} */ (['start', 'finish', 'pause', 'assign', 'no
   const f = /** @type {any} */ (scanActions)[k];
   /** @type {any} */ (scanActions)[k] = async (/** @type {string} */ userId, /** @type {any[]} */ ...rest) => {
     const r = await f.call(scanActions, userId, ...rest);
-    emit(userId, { type: 'changed', what: k });
+    await emit(userId, { type: 'changed', what: k });
     return r;
   };
 }
@@ -1240,7 +1240,7 @@ router.put('/academy-links/:eventId', async (req, res) => {
   await exec(`INSERT INTO academy_homework_links(user_id,academy_event_id,routine_id,updated_at) VALUES($1,$2,$3,now())`, [req.session.userId,event.id,routine.id]);
   const { ensureRoutineTasks } = await import('../lib/routines.js');
   await ensureRoutineTasks(req.session.userId);
-  emit(req.session.userId, { type: 'changed' });
+  await emit(req.session.userId, { type: 'changed' });
   res.json({ ok: true, routine_id: routine.id, routine_title: routine.title });
 });
 /** 학원 숙제 한눈에: entered academy homework not done yet, with the academy, range and pages left. */
