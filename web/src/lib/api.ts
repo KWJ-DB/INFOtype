@@ -214,10 +214,42 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
   return data as T;
 }
 
-export async function refreshCsrf() {
-  const r = await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' });
-  const d = await r.json();
-  csrfToken = d.csrfToken;
+let csrfRefresh: Promise<void> | null = null;
+
+export async function refreshCsrf(): Promise<void> {
+  // Share concurrent refreshes and validate the response before reading its token.
+  if (csrfRefresh) return csrfRefresh;
+  csrfRefresh = (async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch('/api/auth/csrf', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        });
+        if (!r.ok) throw new ApiError(r.status, '보안 토큰을 가져오지 못했어요. 페이지를 새로고침해 주세요.', 'CSRF_REFRESH');
+        const d: unknown = await r.json().catch(() => null);
+        const token = d && typeof d === 'object' && 'csrfToken' in d
+          ? (d as { csrfToken?: unknown }).csrfToken
+          : null;
+        if (typeof token === 'string' && token.length > 0) {
+          csrfToken = token;
+          return;
+        }
+        lastError = new Error('CSRF endpoint returned an invalid response');
+      } catch (error) {
+        lastError = error;
+      }
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw lastError instanceof ApiError
+      ? lastError
+      : new ApiError(503, '보안 토큰 응답이 올바르지 않아요. 페이지를 새로고침해 주세요.', 'CSRF_REFRESH');
+  })().finally(() => {
+    csrfRefresh = null;
+  });
+  return csrfRefresh;
 }
 
 export const get = <T>(path: string) => api<T>(path);
