@@ -211,9 +211,23 @@ function FaceLogin({ onSignedIn }: { onSignedIn: (o: Origin, name?: string, avat
       const { faceRun, setFaceSession } = await import('../lib/faceCheck');
       const d = await faceRun(async (samples) => {
         const endpoint = trusted ? '/api/auth/face-login' : '/api/auth/face-login-anywhere';
-        const csrf = trusted
-          ? await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()) as { csrfToken: string }
-          : null;
+        let csrf: { csrfToken: string } | null = null;
+        if (trusted) {
+          const csrfResponse = await fetch('/api/auth/csrf', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { Accept: 'application/json' },
+            signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10_000) : undefined,
+          });
+          const csrfBody: unknown = await csrfResponse.json().catch(() => null);
+          const token = csrfBody && typeof csrfBody === 'object' && 'csrfToken' in csrfBody
+            ? (csrfBody as { csrfToken?: unknown }).csrfToken
+            : null;
+          if (!csrfResponse.ok || typeof token !== 'string' || !token) {
+            throw new Error('보안 토큰을 확인하지 못했어요. 페이지를 새로고침한 뒤 다시 로그인해 주세요.');
+          }
+          csrf = { csrfToken: token };
+        }
         const r = await fetch(endpoint, {
           method: 'POST', credentials: 'same-origin',
           headers: { ...headers(), 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf.csrfToken } : {}) },
