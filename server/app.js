@@ -8,7 +8,7 @@ import session from 'express-session';
 import PgSession from 'connect-pg-simple';
 import helmet from 'helmet';
 import { config } from './config.js';
-import { deferAfterResponse, pool, requestPoolMiddleware } from './db/pool.js';
+import { deferAfterResponse, didEmitLive, pool, requestPoolMiddleware } from './db/pool.js';
 import { logger } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
 import { cachedStore } from './lib/session-store.js';
@@ -196,7 +196,7 @@ export function createApp() {
     const userId = req.session.userId;
     const runAfterResponse = deferAfterResponse();
     const finishLiveUpdate = () => {
-      if (res.statusCode < 400) {
+      if (res.statusCode < 400 && !didEmitLive()) {
         runAfterResponse(async () => {
           const sequence = await bumpLiveSequence(userId);
           broadcastLive(userId, { type: 'changed', sequence });
