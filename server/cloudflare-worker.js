@@ -33,7 +33,7 @@ const scheduledHandlers = {
 };
 
 async function runScheduledJobs(controller) {
-  const due = cloudflareJobNames(Number(controller.scheduledTime) || Date.now());
+  const due = cloudflareJobNames(Number(controller.scheduledTime) || Date.now(), String(controller.cron || '* * * * *'));
   // Run sequentially to avoid exceeding Workers' per-invocation concurrent outbound-connection cap.
   for (const name of due) {
     try {
