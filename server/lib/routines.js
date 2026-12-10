@@ -235,8 +235,8 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
         WHERE l.user_id=t.user_id AND l.routine_id=t.routine_id AND e.category IN ('학원','academy')
           AND (
             (
-              cardinality(COALESCE(r.weekdays, '{}'::int[])) > 0
-              AND EXTRACT(DOW FROM COALESCE(t.deadline,t.due_date))::int = ANY(r.weekdays)
+              cardinality(COALESCE(r.weekdays::int[], '{}'::int[])) > 0
+              AND EXTRACT(DOW FROM COALESCE(t.deadline,t.due_date))::int = ANY(r.weekdays::int[])
               AND EXISTS (
                 SELECT 1 FROM generate_series(1,7) AS ahead(n)
                 WHERE e.weekday=EXTRACT(DOW FROM (COALESCE(t.deadline,t.due_date)+ahead.n))::int
@@ -245,7 +245,7 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
               )
             )
             OR (
-              cardinality(COALESCE(r.weekdays, '{}'::int[])) = 0
+              cardinality(COALESCE(r.weekdays::int[], '{}'::int[])) = 0
               AND e.weekday=EXTRACT(DOW FROM (COALESCE(t.deadline,t.due_date)+1))::int
               AND (e.valid_from IS NULL OR e.valid_from<=COALESCE(t.deadline,t.due_date)+1)
               AND (e.valid_until IS NULL OR e.valid_until>=COALESCE(t.deadline,t.due_date)+1)
