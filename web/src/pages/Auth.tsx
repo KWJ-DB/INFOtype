@@ -119,7 +119,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
         window.location.assign('/api/auth/app-ticket-redirect');
         return;
       }
-      await onSignedIn(originOf(loginBtn.current), result.name, result.avatar);
+      await onSignedIn(originOf(loginBtn.current), result?.name, result?.avatar);
     } catch (error) {
       const message = passkeyError(error);
       if (nativeHandoff) setNativeError(message);
