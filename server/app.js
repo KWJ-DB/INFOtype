@@ -188,9 +188,9 @@ export function createApp() {
     if (req.method === 'GET' || !req.session?.userId) return next();
     const userId = req.session.userId;
     try {
-      await bumpLiveSequence(userId);
+      const sequence = await bumpLiveSequence(userId);
       res.on('finish', () => {
-        if (res.statusCode < 400) broadcastLive(userId, { type: 'changed' });
+        if (res.statusCode < 400) broadcastLive(userId, { type: 'changed', sequence });
       });
       next();
     } catch (error) {
