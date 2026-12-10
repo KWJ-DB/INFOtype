@@ -134,7 +134,64 @@ export function ensureCsrf(/** @type {import('express').Request} */ req) {
   return req.session.csrfToken;
 }
 
+/**
+ * Cloudflare Workers cannot run the interval timer used by express-rate-limit's
+ * default MemoryStore. This store expires entries lazily during access instead.
+ * It is intentionally isolate-local; use a shared store if globally coordinated
+ * rate limits are required across multiple Worker isolates.
+ */
+class NoTimerRateLimitStore {
+  /** @type {Map<string, { totalHits: number, resetAt: number }>} */
+  entries = new Map();
+
+  /** @param {{ windowMs: number }} options */
+  init(options) {
+    this.windowMs = options.windowMs;
+  }
+
+  /** @param {string} key */
+  async get(key) {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    if (entry.resetAt <= Date.now()) {
+      this.entries.delete(key);
+      return undefined;
+    }
+    return { totalHits: entry.totalHits, resetTime: new Date(entry.resetAt) };
+  }
+
+  /** @param {string} key */
+  async increment(key) {
+    const now = Date.now();
+    let entry = this.entries.get(key);
+    if (!entry || entry.resetAt <= now) {
+      entry = { totalHits: 0, resetAt: now + this.windowMs };
+      this.entries.set(key, entry);
+    }
+    entry.totalHits += 1;
+    return { totalHits: entry.totalHits, resetTime: new Date(entry.resetAt) };
+  }
+
+  /** @param {string} key */
+  async decrement(key) {
+    const entry = this.entries.get(key);
+    if (entry && entry.resetAt > Date.now()) {
+      entry.totalHits = Math.max(0, entry.totalHits - 1);
+    }
+  }
+
+  /** @param {string} key */
+  async resetKey(key) {
+    this.entries.delete(key);
+  }
+
+  async resetAll() {
+    this.entries.clear();
+  }
+}
+
 export const authLimiter = rateLimit({
+  store: new NoTimerRateLimitStore(),
   windowMs: 15 * 60 * 1000,
   limit: config.isTest ? 1000 : 30,
   standardHeaders: 'draft-7',
@@ -143,6 +200,7 @@ export const authLimiter = rateLimit({
 });
 
 export const sendLimiter = rateLimit({
+  store: new NoTimerRateLimitStore(),
   windowMs: 60 * 1000,
   limit: config.isTest ? 1000 : 10,
   standardHeaders: 'draft-7',
