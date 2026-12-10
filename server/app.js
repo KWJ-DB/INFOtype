@@ -49,7 +49,7 @@ import greenlampRoutes from './routes/greenlamp.js';
 import { publicRoutes as parentPublic, studentRoutes as parentStudent } from './routes/parent.js';
 import { planGate, replayRoutes, setReplayRoutes } from './lib/plans.js';
 import { clearBusy } from './routes/schedule.js';
-import { emit, subscribe } from './lib/live.js';
+import { emit, liveSequence, subscribe } from './lib/live.js';
 import homeCameraRoutes from './routes/home-camera.js';
 import mockExamRoutes, { serveMockFile } from './routes/mock-exams.js';
 
@@ -161,6 +161,12 @@ export function createApp() {
   // One authenticated event stream per device. Mutations broadcast to every open
   // student/parent/kiosk screen so cached views refresh without slow polling.
   app.get('/api/live', (req, res) => subscribe(req.session.userId, req, res));
+  // The cursor is stored in Postgres so devices routed to different Worker isolates
+  // still notice each other's successful saves.
+  app.get('/api/live/state', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ sequence: await liveSequence(req.session.userId) });
+  });
   app.use('/api', (req, res, next) => {
     if (req.method === 'GET') return next();
     const userId = req.session?.userId;
