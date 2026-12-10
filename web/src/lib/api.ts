@@ -168,7 +168,12 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
   // reached the app, so they are safe to send again: wait and retry for about 20 seconds.
   for (let attempt = 0; ; attempt++) {
     try {
-      res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.signal, cache: method === 'GET' ? 'no-store' : 'default', keepalive: opts.keepalive });
+      // The first /api/me request gates the entire app. A stalled proxy must not leave
+      // the UI on its loading skeleton forever; give each retry its own timeout.
+      const requestSignal = opts.signal ?? (path === '/api/me' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(12_000)
+        : undefined);
+      res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: requestSignal, cache: method === 'GET' ? 'no-store' : 'default', keepalive: opts.keepalive });
     } catch (error) {
       if ((error as Error).name === 'AbortError') throw error;
       if (attempt < 4) { await new Promise((r) => setTimeout(r, [1000, 2000, 4000, 6000][attempt])); continue; }
