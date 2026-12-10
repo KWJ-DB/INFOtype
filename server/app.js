@@ -216,7 +216,7 @@ export function createApp() {
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 
   // Optional single-host mode: serve the built web app when present.
-  if (fs.existsSync(path.join(config.webDist, 'index.html'))) {
+  if (!config.isWorker && fs.existsSync(path.join(config.webDist, 'index.html'))) {
     app.use(express.static(config.webDist, { index: false, maxAge: '1y', immutable: true, setHeaders: noCacheHtml }));
     app.get('/{*splat}', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
