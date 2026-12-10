@@ -143,6 +143,8 @@ export function ensureCsrf(/** @type {import('express').Request} */ req) {
 class NoTimerRateLimitStore {
   /** @type {Map<string, { totalHits: number, resetAt: number }>} */
   entries = new Map();
+  /** @type {number} */
+  windowMs = 60_000;
 
   /** @param {{ windowMs: number }} options */
   init(options) {
@@ -210,6 +212,7 @@ export const sendLimiter = rateLimit({
 
 /** Public share links: generous, because visitors may share one address behind the proxy. */
 export const shareLimiter = rateLimit({
+  store: new NoTimerRateLimitStore(),
   windowMs: 60 * 1000,
   limit: config.isTest ? 1000 : 300,
   standardHeaders: 'draft-7',
