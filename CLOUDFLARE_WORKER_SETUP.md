@@ -46,7 +46,14 @@ The non-secret values `NODE_ENV`, `BASE_URL`, and `RP_ID` are already set in `wr
 
 ### Recommended database connection
 
-Cloudflare Hyperdrive is included on Workers Free and has a 100,000-query daily allowance. Create a Hyperdrive configuration using the existing Supabase PostgreSQL connection string. Copy the generated Hyperdrive ID and add this property to `wrangler.jsonc` before deploying:
+Cloudflare Hyperdrive is included on Workers Free and has a 100,000-query daily allowance. Create it from the repository root using the existing Supabase PostgreSQL connection string, **with query caching disabled** and an origin connection limit of 10 (leaves headroom under Supabase's current session-pooler connection cap):
+
+```bash
+npx wrangler login
+npx wrangler hyperdrive create infotype-supabase --connection-string='<EXISTING_RENDER_DATABASE_URL>' --origin-connection-limit=10 --caching-disabled
+```
+
+Do not paste the database URL into ChatGPT or commit it. The command prints a Hyperdrive ID. Copy that ID and add this property to `wrangler.jsonc` before deploying:
 
 ```jsonc
 "hyperdrive": [
@@ -54,13 +61,13 @@ Cloudflare Hyperdrive is included on Workers Free and has a 100,000-query daily 
 ]
 ```
 
-The Worker automatically uses `HYPERDRIVE.connectionString`. Alternatively, skip Hyperdrive and add the existing Supabase PostgreSQL URL as the encrypted `DATABASE_URL` secret. The Worker creates a short-lived `pg.Pool` per Express request/Cron invocation and uses expiring Postgres lease rows instead of session advisory locks for the task-placement and kiosk-seat critical sections.
+The Worker automatically uses `HYPERDRIVE.connectionString`. **Keep Hyperdrive query caching disabled.** Its default is a 60-second cache plus a 15-second stale-while-revalidate window; it does not invalidate cached reads after writes, which is not acceptable for INFOtype's attendance, sessions, planner, and kiosk status. The connection pool and connection setup acceleration still work when query caching is disabled. Alternatively, skip Hyperdrive and add the existing Supabase PostgreSQL URL as the encrypted `DATABASE_URL` secret. The Worker creates a short-lived `pg.Pool` per Express request/Cron invocation and uses expiring Postgres lease rows instead of session advisory locks for the task-placement and kiosk-seat critical sections.
 
 Do not use a Supabase service-role key as a PostgreSQL connection string. They are different credentials.
 
 ## Safe cutover order
 
-1. Create the Hyperdrive configuration, copy its ID into `wrangler.jsonc` as shown above, and keep the binding name exactly `HYPERDRIVE`. Alternatively use the existing `DATABASE_URL` as an encrypted Worker secret.
+1. Create Hyperdrive with `--caching-disabled` and `--origin-connection-limit=10`; copy its ID into `wrangler.jsonc` as shown above and keep the binding name exactly `HYPERDRIVE`. Alternatively use the existing `DATABASE_URL` as an encrypted Worker secret.
 2. Add all of the Worker secrets listed above. Keep `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY` identical to Render.
 3. Set `NODE_ENV=production`, `BASE_URL=https://infotype.pages.dev`, and `RP_ID=infotype.pages.dev`.
 4. Deploy the Worker from the repository root.
