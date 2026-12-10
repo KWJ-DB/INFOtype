@@ -7,7 +7,12 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const env = process.env;
+const workerBindings = /** @type {any} */ (globalThis).__INFOtypeWorkerBindings || {};
+const env = {
+  ...process.env,
+  DATABASE_URL: workerBindings.HYPERDRIVE?.connectionString || process.env.DATABASE_URL,
+};
+const isWorker = workerBindings.__INFOtypeWorker === true;
 const NODE_ENV = env.NODE_ENV || 'development';
 const isProd = NODE_ENV === 'production';
 const isTest = NODE_ENV === 'test';
@@ -67,6 +72,7 @@ export const config = Object.freeze({
   env: NODE_ENV,
   isProd,
   isTest,
+  isWorker,
   port,
   baseUrl,
   rpId: resolveRpId(env.RP_ID, baseUrl),
@@ -78,7 +84,7 @@ export const config = Object.freeze({
   databaseSsl: env.DATABASE_SSL === 'disable' ? false : (env.DATABASE_SSL === 'require' || isProd || /supabase\.(co|com)/.test(env.DATABASE_URL || '')),
   // Supabase session pooler caps clients at 15; leave headroom for other services and
   // transient parallel requests instead of letting one API instance exhaust the pool.
-  databasePoolMax: Math.min(10, Math.max(2, Number(env.DATABASE_POOL_MAX || 5))),
+  databasePoolMax: isWorker ? 1 : Math.min(10, Math.max(2, Number(env.DATABASE_POOL_MAX || 5))),
   initialRegistrationSecret: env.INITIAL_REGISTRATION_SECRET || '',
   allowAdditionalUsers: env.ALLOW_ADDITIONAL_USERS !== 'false',
   storage: {
