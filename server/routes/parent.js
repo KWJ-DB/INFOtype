@@ -435,7 +435,7 @@ publicRoutes.post('/:token/tasks', async (req, res) => {
   const id = uuid();
   await exec(`INSERT INTO tasks(id, user_id, title, due_date, start_time, duration_minutes, category, completed, created_at, updated_at) VALUES($1,$2,$3,$4,$5,$6,'숙제',false,now(),now())`,
     [id, l.user_id, b.title.trim(), b.date, b.start_time ?? null, b.minutes]);
-  emit(l.user_id, { type: 'changed' });
+  await emit(l.user_id, { type: 'changed' });
   const [, mo, dd] = b.date.split('-').map(Number);
   await notify(l.user_id, 'student', { title: `${l.name || '학부모'}가 준 할 일`, body: `${mo}/${dd}${b.start_time ? ` ${b.start_time}` : ''} · ${b.title.trim()} · ${b.minutes}분`, tag: `pt-${id}`, url: '/tasks' });
   res.json({ ok: true, id });
