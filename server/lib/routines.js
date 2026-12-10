@@ -231,11 +231,27 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
       AND EXISTS (SELECT 1 FROM academy_homework_links l WHERE l.user_id=t.user_id AND l.routine_id=t.routine_id)
       AND NOT EXISTS (
         SELECT 1 FROM academy_homework_links l
+        JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
         JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
         WHERE l.user_id=t.user_id AND l.routine_id=t.routine_id AND e.category IN ('학원','academy')
-          AND e.weekday=EXTRACT(DOW FROM (COALESCE(t.deadline,t.due_date)+1))
-          AND (e.valid_from IS NULL OR e.valid_from<=COALESCE(t.deadline,t.due_date)+1)
-          AND (e.valid_until IS NULL OR e.valid_until>=COALESCE(t.deadline,t.due_date)+1)
+          AND (
+            (
+              cardinality(COALESCE(r.weekdays, '{}'::int[])) > 0
+              AND EXTRACT(DOW FROM COALESCE(t.deadline,t.due_date))::int = ANY(r.weekdays)
+              AND EXISTS (
+                SELECT 1 FROM generate_series(1,7) AS ahead(n)
+                WHERE e.weekday=EXTRACT(DOW FROM (COALESCE(t.deadline,t.due_date)+ahead.n))::int
+                  AND (e.valid_from IS NULL OR e.valid_from<=COALESCE(t.deadline,t.due_date)+ahead.n)
+                  AND (e.valid_until IS NULL OR e.valid_until>=COALESCE(t.deadline,t.due_date)+ahead.n)
+              )
+            )
+            OR (
+              cardinality(COALESCE(r.weekdays, '{}'::int[])) = 0
+              AND e.weekday=EXTRACT(DOW FROM (COALESCE(t.deadline,t.due_date)+1))::int
+              AND (e.valid_from IS NULL OR e.valid_from<=COALESCE(t.deadline,t.due_date)+1)
+              AND (e.valid_until IS NULL OR e.valid_until>=COALESCE(t.deadline,t.due_date)+1)
+            )
+          )
       )
       AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=t.id)
       AND NOT EXISTS (SELECT 1 FROM study_sessions ss WHERE ss.task_id=t.id)
