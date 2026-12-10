@@ -6,7 +6,7 @@
 - The existing INFOtype API routes are packaged as a separate Cloudflare Worker named `infotype`, keeping the same URL `https://infotype.502duck.workers.dev`.
 - Existing PostgreSQL accounts, user records, tasks, timetables, attendance, sessions, Supabase Storage files and integration tokens remain in the current Supabase project. This deployment does not copy, reset, or migrate existing user data. Two additive internal metadata tables are used: `public.user_live_state` (cross-device change cursor) and `public.runtime_locks` (short-lived task-placement and kiosk-seat mutex leases). Both migrations are applied to the existing Supabase project.
 - Existing Node scheduler functions are exposed as Cloudflare Cron tasks in Korea time.
-- Cross-isolate live sync uses the new `public.user_live_state` cursor table plus local SSE fan-out; visible clients check the cursor every 15 seconds.
+- Cross-isolate live sync uses the new `public.user_live_state` cursor table; Worker clients poll the cursor every 15 seconds while visible. The Worker disables long-lived SSE to avoid consuming a Free-plan invocation; the existing Node backend keeps its original SSE behavior.
 - Raspberry Pi home-camera pairing is deliberately excluded. The kiosk's normal API routes are not excluded.
 - The black kiosk UI and other visual frontend files are untouched by this migration branch.
 
@@ -54,7 +54,7 @@ Cloudflare Hyperdrive is included on Workers Free and has a 100,000-query daily 
 ]
 ```
 
-The Worker automatically uses `HYPERDRIVE.connectionString`. Alternatively, skip Hyperdrive and add the existing Supabase PostgreSQL URL as the encrypted `DATABASE_URL` secret.
+The Worker automatically uses `HYPERDRIVE.connectionString`. Alternatively, skip Hyperdrive and add the existing Supabase PostgreSQL URL as the encrypted `DATABASE_URL` secret. The Worker creates a short-lived `pg.Pool` per Express request/Cron invocation and uses expiring Postgres lease rows instead of session advisory locks for the task-placement and kiosk-seat critical sections.
 
 Do not use a Supabase service-role key as a PostgreSQL connection string. They are different credentials.
 
