@@ -49,7 +49,7 @@ export function LiveSync() {
       source = new EventSource('/api/live', { withCredentials: true });
       source.onmessage = (event) => {
         try {
-          const data = JSON.parse(event.data) as { type?: string };
+          const data = JSON.parse(event.data) as { type?: string; sequence?: number };
           if (data.type === 'changed') {
             if (typeof data.sequence === 'number') lastSequence = data.sequence;
             refresh();
