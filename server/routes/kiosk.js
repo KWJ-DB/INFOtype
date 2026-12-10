@@ -89,8 +89,12 @@ export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) 
   const end = new Date(from); end.setUTCMinutes(0, 0, 0); end.setUTCHours(end.getUTCHours() + 1);
   return from.getUTCMinutes() >= 50 && to <= end;
 }
-/** away up to 15 minutes is 자리 비움; longer is 퇴실 (no 외출 any more) */
-export function awayKind(/** @type {number} */ durationMs) { return durationMs <= 15 * 60 * 1000 ? 'away' : 'left'; }
+/** Up to 15 minutes is 자리비움; 15 minutes to 2 hours is 외출; 2 hours or more is 퇴실. */
+export function awayKind(/** @type {number} */ durationMs) {
+  if (durationMs <= 15 * 60 * 1000) return 'away';
+  if (durationMs < 2 * 60 * 60 * 1000) return 'outing';
+  return 'left';
+}
 export function isAutomaticBreak(/** @type {number} */ durationMs, /** @type {Date} */ awayAt, /** @type {Date} */ backAt) {
   return inBreak(awayAt, backAt);
 }
