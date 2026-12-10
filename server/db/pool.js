@@ -38,8 +38,8 @@ function createRequestPool() {
 
 function activeRequestPool() {
   const current = requestPoolStorage.getStore();
-  if (!current) throw new Error('Database access outside an INFOtype Worker request context.');
-  return current;
+  if (!current?.pool) throw new Error('Database access outside an INFOtype Worker request context.');
+  return current.pool;
 }
 
 function registerPoolListener(method, event, listener) {
@@ -48,14 +48,14 @@ function registerPoolListener(method, event, listener) {
     if (!set) registeredListeners.set(event, (set = new Set()));
     set.add(listener);
     const current = requestPoolStorage.getStore();
-    if (current) current[method](event, listener);
+    if (current?.pool) current.pool[method](event, listener);
     return pool;
   }
   const set = registeredListeners.get(event);
   set?.delete(listener);
   if (set && !set.size) registeredListeners.delete(event);
   const current = requestPoolStorage.getStore();
-  if (current) current[method](event, listener);
+  if (current?.pool) current.pool[method](event, listener);
   return pool;
 }
 
@@ -69,7 +69,7 @@ const workerPool = new Proxy({}, {
         if (event === undefined) registeredListeners.clear();
         else registeredListeners.delete(event);
         const current = requestPoolStorage.getStore();
-        current?.removeAllListeners(event);
+        current?.pool.removeAllListeners(event);
         return pool;
       };
     }
@@ -87,8 +87,13 @@ pool.on('error', (err) => logger.error({ err: err.message }, 'postgres pool erro
 export async function runWithRequestPool(/** @type {() => Promise<any>} */ fn) {
   if (!config.isWorker) return fn();
   const requestPool = createRequestPool();
+  const context = { pool: requestPool, afterResponseTasks: /** @type {Promise<unknown>[]} */ ([]) };
   try {
-    return await requestPoolStorage.run(requestPool, fn);
+    const result = await requestPoolStorage.run(context, fn);
+    // Express finish hooks (for example the parent's undoable plan-change snapshot)
+    // run after headers are sent but still need this request's pool to finish.
+    await Promise.allSettled(context.afterResponseTasks);
+    return result;
   } finally {
     await requestPool.end().catch((error) => logger.warn({ err: String(error) }, 'request database pool close failed'));
   }
