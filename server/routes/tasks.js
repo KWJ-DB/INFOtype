@@ -762,7 +762,22 @@ async function placeTasks(userId, body) {
     const a = 22 * 60, b = 23 * 60 + 50;
     free[d] = /** @type {[number, number][]} */ (free[d].flatMap(([x, y]) => (y <= a || x >= b ? [[x, y]] : [...(x < a ? [[x, a]] : []), ...(y > b ? [[b, y]] : [])])));
   }
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus });
+  // 과목 균형: each task's subject (its book's, else from its title), and how much a weak subject (by 모의고사) gets
+  const SUBJ = [['국어', /국어|문학|독서|화작|언매|비문학/], ['수학', /수학|미적|확률|기하|수[12Ⅰ]/], ['영어', /영어|영단|단어|voca|VOCA|리스닝/], ['한국사', /한국사/],
+    ['과학', /과학|물리|화학|생명|생물|지구|통과/], ['사회', /사회|지리|역사|윤리|정치|경제|통사/]];
+  const matSubj = new Map((await many(`SELECT id, subject FROM materials WHERE user_id=$1 AND subject <> ''`, [userId]).catch(() => [])).map((m) => [m.id, String(m.subject)]));
+  const subjectOf = (/** @type {any} */ t) => {
+    const raw = (t.material_id && matSubj.get(t.material_id)) || '';
+    const text = `${raw} ${t.title ?? ''} ${t.category ?? ''}`;
+    return (SUBJ.find(([, re]) => re.test(text)) ?? [raw || null])[0];
+  };
+  for (const t of /** @type {any[]} */ (tasks)) t.subject = subjectOf(t);
+  const { subjectWeights } = await import('../lib/coach.js');
+  const sw = await subjectWeights(userId).catch(() => ({}));
+  /** @type {Record<string, number>} */
+  const subjectWeight = {};
+  for (const [k, v] of Object.entries(sw)) { const s0 = (SUBJ.find(([, re]) => re.test(k)) ?? [k])[0]; subjectWeight[String(s0)] = Math.max(subjectWeight[String(s0)] ?? 1, Number(v)); }
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { subjectWeight, breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus });
   // Every task must be placed as one uninterrupted block at its full saved duration.
   // One that could only go in pieces stays without a time (the rest are still placed: one never holds back all the others,
   // which after 다시 배치 had taken every time back and left the whole day without times).

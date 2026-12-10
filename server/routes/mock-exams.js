@@ -481,15 +481,35 @@ async function recordExamTime(/** @type {string} */ userId, /** @type {any} */ r
 }
 /** Every question answered wrong in a graded exam. */
 async function wrongItems(/** @type {string} */ userId) {
-  const rows = await many(`SELECT id, title, subject, grade, exam_year, exam_month, answer_key, answers, key_type, key_elective, paper_object, completed_at FROM mock_exam_records WHERE user_id=$1 AND completed_at IS NOT NULL ORDER BY grade, subject, exam_year DESC, exam_month DESC`, [userId]);
+  const rows = await many(`SELECT id, title, subject, grade, exam_year, exam_month, answer_key, answers, wrong, key_type, key_elective, paper_object, completed_at FROM mock_exam_records WHERE user_id=$1 AND completed_at IS NOT NULL ORDER BY grade, subject, exam_year DESC, exam_month DESC`, [userId]);
   const out = [];
   for (const r of rows) {
     const key = /** @type {number[]} */ (r.answer_key ?? []), mine = /** @type {number[]} */ (r.answers ?? []);
+    const typed = /** @type {number[]} */ (r.wrong ?? []);
+    if (!key.some(Boolean) && typed.length) { for (const q of typed) out.push({ id: r.id, title: r.title, subject: r.subject, grade: r.grade, exam_year: r.exam_year, exam_month: r.exam_month, q, answer: 0, mine: 0, hasPaper: false }); continue; }
     key.forEach((a, i) => { if (a && mine[i] !== a) out.push({ id: r.id, title: r.title, subject: r.subject, grade: r.grade, exam_year: r.exam_year, exam_month: r.exam_month, q: i + 1, answer: a, mine: mine[i] ?? 0, hasPaper: Boolean(r.paper_object?.endsWith('.pdf')) && !String(r.title).startsWith('오답 노트') }); });
   }
   return out;
 }
 router.get('/wrong', async (req, res) => res.json(await wrongItems(req.session.userId)));
+/**
+ * 점수 기록: one exam already taken — subject, 학년, year, month, score and the numbers got wrong — saved as a done
+ * record (no paper needed); it counts in 학습 조언 and the 오답 list.
+ */
+router.post('/record', async (req, res) => {
+  const b = parse(z.object({
+    subject: zText(40).min(1), grade: zInt(1, 3), exam_year: zInt(2000, 2100), exam_month: zInt(0, 12),
+    score: z.number().min(0).max(100), wrong: z.array(zInt(1, 100)).max(100).default([]),
+  }), req.body);
+  const wrong = [...new Set(b.wrong)].sort((x, y) => x - y);
+  const title = `고${b.grade} ${b.exam_year}년${b.exam_month ? ` ${b.exam_month}월` : ''} ${b.subject}`;
+  const dup = await one(`SELECT id FROM mock_exam_records WHERE user_id=$1 AND subject=$2 AND grade=$3 AND exam_year=$4 AND exam_month=$5 ORDER BY updated_at DESC LIMIT 1`, [req.session.userId, b.subject, b.grade, b.exam_year, b.exam_month]);
+  const row = dup
+    ? await one(`UPDATE mock_exam_records SET score=$3, wrong=$4::jsonb, completed_at=COALESCE(completed_at, now()), updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [dup.id, req.session.userId, b.score, JSON.stringify(wrong)])
+    : await one(`INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,score,wrong,completed_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,now(),now()) RETURNING *`, [uuid(), req.session.userId, title, b.subject, b.grade, b.exam_year, b.exam_month, b.score, JSON.stringify(wrong)]);
+  res.status(dup ? 200 : 201).json(row);
+});
+
 /** Recently opened papers with their question map, so flipping through 오답 does not re-download each time. */
 /** @type {Map<string, { at: number, bytes: Uint8Array, sets: any, type: string, elective: number }>} */
 const paperCache = new Map();

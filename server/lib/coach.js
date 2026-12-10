@@ -64,6 +64,13 @@ export async function advice(userId, mode = 'night') {
   const fresh = subjNow.filter((r) => !prev.has(r.s) && r.m >= 60 && r.s !== '기타')[0];
   if (fresh && out.length < 4) out.push({ kind: 'good', text: `${j(fresh.s, '을')} 새로 시작했어요. 이어가요.` });
 
+  // 모의고사: the weakest subject by recent scores, a falling one, and where the wrong answers gather
+  for (const l of await mockAdvice(userId).catch(() => [])) out.push(l);
+  // subjects not touched for three days or more (each day should see each subject a little)
+  const recent = await many(`SELECT coalesce(nullif(subject,''),'기타') AS s, max(date)::text AS last FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3 GROUP BY 1`, [userId, from14, today]).catch(() => []);
+  const stale = recent.filter((r) => r.s !== '기타' && r.last <= addDays(today, -3)).sort((a, b) => a.last.localeCompare(b.last))[0];
+  if (stale) out.push({ kind: 'more', text: `${j(stale.s, '을')} ${Math.round((Date.parse(today) - Date.parse(stale.last)) / 86400000)}일째 안 했어요. 내일 조금이라도 해요.` });
+
   // what is left undone, and when
   const missByCat = new Map();
   let late = 0;
@@ -92,7 +99,7 @@ export async function advice(userId, mode = 'night') {
   if (fh?.worst) out.push({ kind: 'less', text: `${fh.worst.from}–${fh.worst.to}시에는 집중이 덜 돼요. 가벼운 할 일로 채워요.` });
   if (!out.length) out.push({ kind: 'good', text: '오늘 계획대로 잘 했어요. 내일도 같은 흐름으로 가요.' });
   const { paceToday } = await import('./pace.js');
-  const lines = out.slice(0, 6).map((l) => (mode === 'morning' ? { ...l, text: l.text.replace(/내일/g, '오늘').replace(/^오늘은 목표보다/, '어제는 목표보다').replace(/^쉬는 시간 말고/, '어제 쉬는 시간 말고') } : l));
+  const lines = out.slice(0, 8).map((l) => (mode === 'morning' ? { ...l, text: l.text.replace(/내일/g, '오늘').replace(/^오늘은 목표보다/, '어제는 목표보다').replace(/^쉬는 시간 말고/, '어제 쉬는 시간 말고') } : l));
   return { today, todayMin, avg, goal, met, lines, pace: await paceToday(userId) };
 }
 
@@ -140,4 +147,60 @@ export async function changes(userId) {
   for (const m of moved) out.push({ kind: 'moved', text: `${m.title} · ${m.note || '다음으로 옮김'}` });
   for (const m of missed) out.push({ kind: 'missed', text: `${m.title} · 시간 안에 못 함` });
   return out;
+}
+
+/**
+ * 모의고사 기록 for 학습 조언: per subject the last scores (lowest average first), a drop of 10 points or more from the
+ * one before, and the number ranges (1–10, 11–20 …) where the wrong answers of the last three exams gather.
+ * @param {string} userId
+ * @returns {Promise<{ kind: 'more' | 'less' | 'plan' | 'good', text: string }[]>}
+ */
+export async function mockAdvice(userId) {
+  const rows = await many(`SELECT subject, grade, exam_year, exam_month, score, answer_key, answers, wrong FROM mock_exam_records
+    WHERE user_id=$1 AND completed_at IS NOT NULL AND score IS NOT NULL AND subject <> '' AND title NOT LIKE '오답 노트%'
+    ORDER BY exam_year DESC, exam_month DESC, completed_at DESC`, [userId]);
+  /** @type {Map<string, any[]>} */
+  const by = new Map();
+  for (const r of rows) { const a = by.get(r.subject) ?? []; if (a.length < 3) a.push(r); by.set(r.subject, a); }
+  if (!by.size) return [];
+  /** @type {{ kind: 'more' | 'less' | 'plan' | 'good', text: string }[]} */
+  const out = [];
+  const avgs = [...by.entries()].map(([s, a]) => ({ s, avg: Math.round(a.reduce((x, r) => x + Number(r.score), 0) / a.length), a }));
+  const weak = [...avgs].sort((x, y) => x.avg - y.avg)[0];
+  if (weak && avgs.length > 1 && weak.avg < 90) out.push({ kind: 'more', text: `모의고사는 ${j(weak.s, '이')} 평균 ${weak.avg}점으로 가장 낮아요. 매일 ${weak.s} 시간을 따로 잡아요.` });
+  for (const { s, a } of avgs) {
+    if (a.length >= 2 && Number(a[0].score) <= Number(a[1].score) - 10) { out.push({ kind: 'plan', text: `${s} 모의고사가 ${a[1].score}점에서 ${a[0].score}점으로 떨어졌어요. 틀린 문제부터 다시 봐요.` }); break; }
+  }
+  // wrong answers of the last three exams per subject: the busiest 10-number range
+  let best = null;
+  for (const { s, a } of avgs) {
+    /** @type {number[]} */
+    const qs = [];
+    for (const r of a) {
+      const key = /** @type {number[]} */ (r.answer_key ?? []), mine = /** @type {number[]} */ (r.answers ?? []);
+      if (key.some(Boolean)) key.forEach((k, i) => { if (k && mine[i] !== k) qs.push(i + 1); });
+      else qs.push(.../** @type {number[]} */ (r.wrong ?? []));
+    }
+    if (qs.length < 4) continue;
+    const bins = new Map();
+    for (const q of qs) { const b = Math.floor((q - 1) / 10); bins.set(b, (bins.get(b) ?? 0) + 1); }
+    const [b, n] = [...bins.entries()].sort((x, y) => y[1] - x[1])[0];
+    if (n >= 3 && n / qs.length >= 0.35 && (!best || n > best.n)) best = { s, b, n, total: qs.length };
+  }
+  if (best) out.push({ kind: 'plan', text: `${best.s} 오답이 ${best.b * 10 + 1}–${best.b * 10 + 10}번에 몰려 있어요 (최근 ${best.total}문제 중 ${best.n}개). 그 유형을 연습해요.` });
+  return out;
+}
+
+/**
+ * How much each subject should get in a day so none is left out: the weak ones by 모의고사 a little more.
+ * @param {string} userId
+ * @returns {Promise<Record<string, number>>} subject → weight (1 normal, up to 1.6)
+ */
+export async function subjectWeights(userId) {
+  const rows = await many(`SELECT subject, avg(score)::float AS a FROM (SELECT subject, score, row_number() OVER (PARTITION BY subject ORDER BY exam_year DESC, exam_month DESC) AS k
+    FROM mock_exam_records WHERE user_id=$1 AND completed_at IS NOT NULL AND score IS NOT NULL AND subject <> '') x WHERE k <= 3 GROUP BY subject`, [userId]).catch(() => []);
+  /** @type {Record<string, number>} */
+  const w = {};
+  for (const r of rows) w[r.subject] = Math.min(1.6, Math.max(1, 1 + (85 - Number(r.a)) / 50));
+  return w;
 }

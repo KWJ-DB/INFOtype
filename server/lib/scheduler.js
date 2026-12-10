@@ -55,9 +55,9 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * and are only placed on or before their own due date.
  * A task with `after_ids` (homework that needs other homework done first) goes after those: never on an earlier
  * day, and on the same day only after they end (`doneBy` gives where already-timed ones end).
- * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null, group?: string | null, last?: boolean, rank?: number | null, late?: boolean, place_days?: number[] | null }[]} tasks
+ * @param {{ id: string, due_date: string, duration_minutes: number, subject?: string | null, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null, group?: string | null, last?: boolean, rank?: number | null, late?: boolean, place_days?: number[] | null }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
- * @param {{ breakMinutes?: number, step?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[], focus?: (number | null)[] | null, reserveDays?: Record<string, [number, number]> }} [opts]
+ * @param {{ breakMinutes?: number, step?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[], focus?: (number | null)[] | null, reserveDays?: Record<string, [number, number]>, subjectWeight?: Record<string, number> }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
@@ -116,6 +116,14 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   /** @type {Record<string, { s: number, e: number, g: string }[]>} */
   const onDay = {};
   const periodLen = opts.periodLen || 50;
+  /**
+   * 과목 균형: minutes of each subject already put on each day. A task with a subject goes to the earliest day (before it
+   * is due) where that subject has less than an hour yet (more for a subject weak in 모의고사), so every day sees
+   * several subjects instead of one subject filling a day.
+   */
+  /** @type {Record<string, Record<string, number>>} */
+  const subjDay = {};
+  const SUBJ_CAP = 60;
   const starts = [...new Set(opts.periodStarts ?? [])].sort((a, b) => a - b);
   const reserveDays = opts.reserveDays ?? {};
   /**
@@ -226,8 +234,13 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     }
     /** @returns {boolean} false when nothing of it could be placed in `list` */
     const fill = (/** @type {string[]} */ list) => {
-      // First choice: the whole task in one free gap, the earliest one before it is due.
-      for (const d of got.length ? [] : list) {
+      // First choice: the whole task in one free gap, the earliest one before it is due (과목 균형: a day where its
+      // subject has room first; only when it is not due on the first day anyway)
+      const subj = task.subject ?? null;
+      const cap = subj ? SUBJ_CAP * (opts.subjectWeight?.[subj] ?? 1) : Infinity;
+      const roomy = (/** @type {string} */ d) => { const cur = subjDay[d]?.[subj ?? ''] ?? 0; return cur === 0 || cur + need <= cap; };
+      const order = subj && list.length > 1 ? [...list.filter(roomy), ...list.filter((d) => !roomy(d))] : list;
+      for (const d of got.length ? [] : order) {
         const t = take(d, need, need, floor(d), task.group ?? null, Boolean(task.last), rk(task), overdue);
         if (t) { got.push({ date: d, ...t }); break; }
       }
@@ -278,6 +291,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     const last = got[got.length - 1];
     if (last) ends[task.id] = { date: last.date, end: last.start + last.len };
     got.forEach((g, i) => placed.push({ id: task.id, date: g.date, start_time: fromMinutes(g.start), minutes: g.len, part: i + 1, parts: got.length }));
+    if (task.subject) for (const g of got) { const m = (subjDay[g.date] ??= {}); m[task.subject] = (m[task.subject] ?? 0) + g.len; }
   }
   return { placed, unplaced, remaining };
 }
