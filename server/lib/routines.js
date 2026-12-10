@@ -94,7 +94,7 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
                 && (!rule.valid_from || String(rule.valid_from).slice(0, 10) <= classDate)
                 && (!rule.valid_until || String(rule.valid_until).slice(0, 10) >= classDate);
             });
-        if (process.env.NODE_ENV === 'test' && linkedRules.length) console.log('[routine-debug]', JSON.stringify({ title: r.title, weekdays: savedDays, date, weekday: wd, linkedWeekdays: linkedRules.map((x) => Number(x.weekday)), scheduledHomeworkDay, linkedClassAhead }));
+        if (linkedRules.length && /숙제/.test(String(r.title))) console.error('[routine-debug]', JSON.stringify({ title: r.title, weekdays: savedDays, date, weekday: wd, linkedWeekdays: linkedRules.map((x) => Number(x.weekday)), scheduledHomeworkDay, linkedClassAhead }));
         if (!scheduledHomeworkDay || (linkedRules.length && !linkedClassAhead)) continue;
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
