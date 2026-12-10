@@ -2,7 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "infotype",
   "main": "server/cloudflare-worker.js",
-  "compatibility_date": "2026-12-11",
+  "compatibility_date": "2026-12-10",
   "compatibility_flags": [
     "nodejs_compat",
     "nodejs_compat_populate_process_env"
