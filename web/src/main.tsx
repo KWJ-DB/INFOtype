@@ -1,5 +1,5 @@
 import { WelcomeHost } from './components/WelcomeHost';
-import { StrictMode } from 'react';
+import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -18,6 +18,39 @@ import './styles/mock-exams.css';
 import './styles/omr.css';
 import './styles/kiosk-gl.css';
 import './styles/apps-gl.css';
+
+class AppRenderBoundary extends Component<{ children: ReactNode }, { message: string | null }> {
+  state = { message: null as string | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { message: error?.message || '화면을 표시하는 중 오류가 발생했어요.' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('[INFOtype render error]', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.message) {
+      return (
+        <main className="page" role="alert" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24 }}>
+          <section className="stack" style={{ width: '100%', maxWidth: 480 }}>
+            <h1>화면을 불러오지 못했어요</h1>
+            <p className="muted">로그인과 저장된 자료는 삭제되지 않았어요. 다시 불러오거나 오류 내용을 확인해 주세요.</p>
+            <details>
+              <summary>오류 내용</summary>
+              <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{this.state.message}</pre>
+            </details>
+            <button className="btn btn-primary btn-block" type="button" onClick={() => window.location.reload()}>
+              다시 불러오기
+            </button>
+          </section>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 installDirectApi();
 
@@ -128,8 +161,9 @@ for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEve
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 if (!(window as { __infotypeFeed?: boolean }).__infotypeFeed) createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    {persister ? (
+  <AppRenderBoundary>
+    <StrictMode>
+      {persister ? (
       <PersistQueryClientProvider
         client={queryClient}
         persistOptions={{
@@ -142,10 +176,11 @@ if (!(window as { __infotypeFeed?: boolean }).__infotypeFeed) createRoot(documen
       >
         {tree}
       </PersistQueryClientProvider>
-    ) : (
-      <QueryClientProvider client={queryClient}>{tree}</QueryClientProvider>
-    )}
-  </StrictMode>,
+      ) : (
+        <QueryClientProvider client={queryClient}>{tree}</QueryClientProvider>
+      )}
+    </StrictMode>
+  </AppRenderBoundary>,
 );
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
