@@ -30,7 +30,7 @@
 // The app picks up this answer instead of asking again (one round trip saved on every open).
 try {
   if (!window.__infotypeFeed && !/^\/(s|p)\//.test(location.pathname) && location.pathname !== '/omr-print')
-  window.__infotypeMe = fetch('/api/me', {
+  window.__infotypeAuthStatus = fetch('/api/auth/status', {
     cache: 'no-store',
     credentials: 'same-origin',
     headers: { accept: 'application/json' },
@@ -39,5 +39,5 @@ try {
       ? AbortSignal.timeout(8_000)
       : undefined
   });
-  if (window.__infotypeMe) window.__infotypeMe.catch(function () {});
+  if (window.__infotypeAuthStatus) window.__infotypeAuthStatus.catch(function () {});
 } catch (e) {}
