@@ -14,9 +14,9 @@ export const pool = new pg.Pool({
   max: config.databasePoolMax,
   // Opening a connection to the database (~70 ms away, with TLS) takes several round trips, about 0.4 s.
   // So a few connections stay open between requests instead of closing after 30 s of quiet.
-  min: Math.min(2, config.databasePoolMax),
-  idleTimeoutMillis: 10 * 60_000,
-  keepAlive: true,
+  min: config.isWorker ? 0 : Math.min(2, config.databasePoolMax),
+  idleTimeoutMillis: config.isWorker ? 5_000 : 10 * 60_000,
+  keepAlive: !config.isWorker,
   connectionTimeoutMillis: 15_000,
 });
 pool.on('error', (err) => logger.error({ err: err.message }, 'postgres pool error'));
