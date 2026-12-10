@@ -4,7 +4,8 @@
   "main": "server/cloudflare-worker.js",
   "compatibility_date": "2026-12-11",
   "compatibility_flags": [
-    "nodejs_compat"
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
   ],
   "workers_dev": true,
   "observability": {
@@ -14,5 +15,10 @@
     "NODE_ENV": "production",
     "BASE_URL": "https://infotype.pages.dev",
     "RP_ID": "infotype.pages.dev"
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
   }
 }
