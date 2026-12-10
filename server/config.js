@@ -10,7 +10,8 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 const workerBindings = /** @type {any} */ (globalThis).__INFOtypeWorkerBindings || {};
 /** @type {Record<string, string | undefined>} */
-const env = Object.assign({}, process.env, {
+const workerEnv = Object.fromEntries(Object.entries(workerBindings).filter(([key, value]) => key !== 'HYPERDRIVE' && key !== '__INFOtypeWorker' && typeof value === 'string'));
+const env = Object.assign({}, process.env, workerEnv, {
   DATABASE_URL: workerBindings.HYPERDRIVE?.connectionString || process.env.DATABASE_URL,
 });
 const isWorker = workerBindings.__INFOtypeWorker === true;
