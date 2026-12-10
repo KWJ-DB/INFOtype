@@ -1,7 +1,6 @@
 // @ts-check
 import { zFocus } from '../lib/focus.js';
 import { Router } from 'express';
-import { emit } from '../lib/live.js';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
@@ -15,12 +14,6 @@ import { parse, z, zBool, zDate, zInt, zText, zTitle, zUuidOrNull } from '../lib
 const router = Router();
 
 const resetHourOf = async (/** @type {string} */ userId) => withDefaults(userSettings(await getUser(userId))).dayResetHour;
-
-// Other open devices (planner, pad, phone) refresh as soon as something here changes.
-router.use((req, res, next) => {
-  if (req.method !== 'GET' && !req.path.startsWith('/planner/')) res.on('finish', () => { if (res.statusCode < 400 && req.session?.userId) emit(req.session.userId, { type: 'changed' }); });
-  next();
-});
 
 /* Study sessions & stats -------------------------------------------------------- */
 const sessionSchema = z
