@@ -42,7 +42,7 @@ Copy these additional values from the current Render service exactly as configur
 
 Also copy `ALLOW_ADDITIONAL_USERS` as a plain variable if it is currently set. The current Render service's environment-variable audit found these keys; no NEIS or National Library API keys are currently configured there.
 
-The non-secret values `NODE_ENV`, `BASE_URL`, and `RP_ID` are already set in `wrangler.jsonc`. Copy the current `ALLOW_ADDITIONAL_USERS` value as a plain variable if it is configured on Render. The Render environment audit also found `DATABASE_SSL`; it is not needed with Hyperdrive (Hyperdrive supplies the database connection), but keep the current value if using a direct `DATABASE_URL` connection. OAuth redirect URLs default to the Pages origin; custom redirect URLs were not present in the Render environment audit. VAPID keys are stored in the existing `app_secrets` database row, so they move with the database and do not need to be recreated.
+The non-secret values `NODE_ENV`, `BASE_URL`, and `RP_ID` are already set in `wrangler.jsonc`. Copy the current `ALLOW_ADDITIONAL_USERS` value as a plain variable if it is configured on Render. The current Render environment audit also found `DATABASE_SSL`; retain it only when connecting directly through `DATABASE_URL` (it is ignored when Hyperdrive is attached). `DATABASE_POOL_MAX` is intentionally not copied: the Worker uses a fixed short-lived pool size appropriate for Hyperdrive. OAuth redirect URLs default to the Pages origin; custom redirect URLs were not present in the Render environment audit. VAPID keys are stored in the existing `app_secrets` database row, so they move with the database and do not need to be recreated.
 
 ### Recommended database connection
 
