@@ -3371,7 +3371,7 @@ test('키오스크: set up once with the passkey, then its saves need none; 자�
   assert.equal((await c.post('/api/kiosk/academy', { title: '손샘 수학', end: '21:00', answer: 'early' })).status, 200);
   const { seatLog } = await import('../server/routes/kiosk.js');
   const log = await seatLog(userId, Date.now() - 3600e3, Date.now() + 60e3);
-  assert.deepEqual(log.map((x) => x.kind), ['seated', 'outing', 'seated', 'academy']);
+  assert.deepEqual(log.map((x) => x.kind), ['seated', 'away', 'seated', 'academy']);
   assert.equal(log[1].reason, '화장실');
 });
 
