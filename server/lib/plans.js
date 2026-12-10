@@ -9,7 +9,7 @@
 import { EventEmitter } from 'node:events';
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { exec, many, one } from '../db/pool.js';
+import { deferAfterResponse, exec, many, one } from '../db/pool.js';
 import { uuid } from './crypto.js';
 import { notify } from './push.js';
 
@@ -147,15 +147,16 @@ export async function planGate(req, res, next) {
     const before = await snapshot(userId, req.path);
     const { method, path } = req;
     const body = req.body;
+    const runAfterResponse = deferAfterResponse();
     res.on('finish', () => {
-      if (res.statusCode >= 400) return;
-      void (async () => {
+      runAfterResponse(async () => {
+        if (res.statusCode >= 400) return;
         const diff = changes(before, await snapshot(userId, path));
         if (!diff) return;
         const id = uuid();
         await exec(`INSERT INTO plan_requests(id, user_id, method, path, body, summary, status, before) VALUES($1,$2,$3,$4,$5,$6,'applied',$7)`, [id, userId, method, path, JSON.stringify(body ?? {}), summary, JSON.stringify(diff)]);
         await notify(userId, 'parents', { title: '계획 바뀜', body: summary, tag: `plan-${id}` });
-      })().catch(() => undefined);
+      });
     });
     next();
   } catch (e) { next(e); }
