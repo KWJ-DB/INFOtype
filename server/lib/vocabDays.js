@@ -31,7 +31,8 @@ export function planHour(words, dates, begunToday = []) {
     const take = [];
     const own = i === 0 ? begunToday : [];
     for (const day of own) left -= (byDay.get(day) ?? []).length * NEW_MIN;
-    while (at < freshDays.length) {
+    // One new Day per study day. If a Day has already been started today, the next Day waits until tomorrow.
+    while (!own.length && take.length === 0 && at < freshDays.length) {
       const day = freshDays[at];
       if (own.includes(day)) { at++; continue; }
       const cost = (byDay.get(day) ?? []).length * NEW_MIN;
