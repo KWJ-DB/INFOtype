@@ -730,7 +730,7 @@ async function placeTasks(userId, body) {
     }
   }
   // 다시 배정 with 관리형 periods: today's periods left from now on are used too
-  const notBefore = today;
+  const notBefore = settings.autoPlaceNextDay === false ? today : addDays(today, 1);
   // homework that needs other homework first: where the already-timed open ones end
   const needs = [...new Set(tasks.flatMap((/** @type {any} */ t) => t.after_ids ?? []))];
   /** @type {Record<string, { date: string, end: number }>} */
