@@ -3359,6 +3359,7 @@ test('키오스크: set up once with the passkey, then its saves need none; 자�
   const row = (await pool.query('SELECT count(*)::int AS n FROM kiosk_devices WHERE user_id=$1', [userId])).rows[0];
   assert.equal(row.n, 1);
   // seated → away → seated (the away one gets a reason)
+  await glSeat();
   assert.equal((await c.post('/api/kiosk/seat', { state: 'seated' })).status, 200);
   assert.equal((await c.post('/api/kiosk/seat', { state: 'seated' })).data.same, true);
   await c.post('/api/kiosk/seat', { state: 'away' });
