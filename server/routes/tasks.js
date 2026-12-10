@@ -548,7 +548,7 @@ export async function syncLegacyTaskToV2(client, userId, taskId, sourceTaskId = 
       COALESCE(src.sort_order,0),NULL,COALESCE(src.created_at,t.created_at),now(),
       src.homework_item_id,COALESCE(src.task_kind,'normal')
     FROM tasks t LEFT JOIN task_items_v2 src ON src.id=$3 AND src.user_id=$2
-    WHERE t.id=$1 AND t.user_id=$2
+    WHERE t.id=$1 AND t.user_id=$2 AND NOT t.dropped
     ON CONFLICT(id) DO UPDATE SET
       title=EXCLUDED.title,description=EXCLUDED.description,planned_date=EXCLUDED.planned_date,
       start_time=EXCLUDED.start_time,duration_minutes=EXCLUDED.duration_minutes,deadline=EXCLUDED.deadline,
