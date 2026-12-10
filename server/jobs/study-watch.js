@@ -158,11 +158,13 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
   }
 }
 
+export async function studyWatchTick() {
+  const users = (await many('SELECT DISTINCT user_id FROM push_subscriptions WHERE parent_link_id IS NULL').catch(() => [])).map((r) => r.user_id);
+  for (const u of users) await watchDay(u).catch((err) => logger.warn({ userId: u, err: err.message }, 'study watch failed'));
+  if (told.size > 20000) told.clear();
+}
+
 export function startStudyWatch() {
-  const job = cron.schedule('* 0,1,6-23 * * *', async () => {
-    const users = (await many('SELECT DISTINCT user_id FROM push_subscriptions WHERE parent_link_id IS NULL').catch(() => [])).map((r) => r.user_id);
-    for (const u of users) await watchDay(u).catch((err) => logger.warn({ userId: u, err: err.message }, 'study watch failed'));
-    if (told.size > 20000) told.clear();
-  }, { timezone: 'Asia/Seoul' });
+  const job = cron.schedule('* 0,1,6-23 * * *', studyWatchTick, { timezone: 'Asia/Seoul' });
   return { stop: () => job.stop() };
 }
