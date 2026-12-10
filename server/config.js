@@ -1,6 +1,6 @@
 // @ts-check
-// Local Node deployments load .env; Workers receive variables/secrets from bindings.
-if (!(/** @type {any} */ (globalThis).__INFOtypeWorkerBindings)?.__INFOtypeWorker) await import('dotenv/config');
+// Environment loading is handled by the Node entrypoint. Worker modules must not perform
+// top-level asynchronous imports or filesystem I/O during isolate initialization.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
