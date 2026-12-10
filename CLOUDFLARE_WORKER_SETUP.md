@@ -70,4 +70,4 @@ Workers Free currently has a 100,000-request daily limit and 10 ms CPU per invoc
 
 GitHub Actions did not provide an executed build log for this PR (the failed jobs returned no runner steps), and this environment cannot deploy to the user's Cloudflare account or set encrypted secrets. Therefore this PR is code preparation, not proof of a production-ready or completed cutover. Keep Pages pointed at the previous API until the Worker build, health check, and feature checks pass.
 
-Do **not** run `npm run migrate` as part of deployment. No new database migration is included. No production table is dropped or rewritten by this branch.
+Do **not** run `npm run migrate` as part of Worker deployment. The additive migration `161_cloudflare_live_state.sql` has already been applied to the existing Supabase project and its RLS / public-role restrictions were verified. No production table is dropped and no existing user row is rewritten by this branch.
