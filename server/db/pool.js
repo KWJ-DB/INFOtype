@@ -99,6 +99,25 @@ export async function runWithRequestPool(/** @type {() => Promise<any>} */ fn) {
   }
 }
 
+/** Bind an Express request to its own Worker PostgreSQL pool. */
+export function requestPoolMiddleware(_req, res, next) {
+  if (!config.isWorker) return next();
+  const requestPool = createRequestPool();
+  const context = { pool: requestPool, afterResponseTasks: /** @type {Promise<unknown>[]} */ ([]) };
+  let closing = false;
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    void Promise.allSettled(context.afterResponseTasks).then(
+      () => requestPool.end(),
+      (error) => logger.warn({ err: String(error) }, 'request database cleanup failed'),
+    ).catch((error) => logger.warn({ err: String(error) }, 'request database pool close failed'));
+  };
+  res.once('finish', close);
+  res.once('close', close);
+  requestPoolStorage.run(context, () => next());
+}
+
 /** Open the kept connections now (at start) and touch them every few minutes so neither side drops them. */
 export function keepConnectionsWarm() {
   if (config.isWorker) return;
