@@ -604,12 +604,12 @@ async function createAssignmentPlan(uid,input){
    });
   }
  }
- const estimatePairs=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>({subject:row.subject??'',taskKind:row.task_kind??'normal'}));
+ const estimatePairs=taskRows.filter(row=>(!row.start_time||input.replan)&&!row.all_day).map(row=>({subject:row.subject??'',taskKind:row.task_kind??'normal'}));
  const estimates=await planningTaskEstimates(uid,estimatePairs);
  const examBySubject=new Map(subjectExams.filter(x=>x.subject).map(x=>[String(x.subject),String(x.exam_date).slice(0,10)]));
  const planningToday=todayKST();
  const dayDistance=(date)=>Math.max(0,Math.ceil((Date.parse(date+'T00:00:00Z')-Date.parse(planningToday+'T00:00:00Z'))/86400000));
- const tasks=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>{
+ const tasks=taskRows.filter(row=>(!row.start_time||input.replan)&&!row.all_day).map(row=>{
   const subject=String(row.subject??'');
   const examDate=row.exam_deadline?String(row.exam_deadline).slice(0,10):(examBySubject.get(subject)??'');
   const daysToExam=examDate?dayDistance(examDate):null;
