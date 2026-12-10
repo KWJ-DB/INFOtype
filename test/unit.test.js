@@ -79,13 +79,15 @@ test('free slots and auto placement', () => {
   // Fits whole in one gap before it is due: kept whole.
   assert.deepEqual(placed.filter((p) => p.id === 'big').map((p) => [p.date, p.start_time, p.minutes]), [['2026-10-20', '10:00', 90]]);
   assert.deepEqual(unplaced, ['huge']);
-  // No single gap is long enough: split over the earliest gaps before the deadline.
+  // A task is indivisible: if no single continuous slot fits, leave it unassigned.
   const split = autoPlace([{ id: 'essay', due_date: '2026-10-21', duration_minutes: 150 }], { '2026-10-19': [[1200, 1290]], '2026-10-20': [[1200, 1290]], '2026-10-21': [[1200, 1230]] });
-  assert.deepEqual(split.placed.map((p) => [p.date, p.minutes, p.part, p.parts]), [['2026-10-19', 90, 1, 2], ['2026-10-20', 60, 2, 2]]);
-  // Not enough room before the deadline: what fits is placed, the rest is reported.
+  assert.deepEqual(split.placed, []);
+  assert.deepEqual(split.unplaced, ['essay']);
+  // A partial slot is not used to create a fragment of the task.
   const part = autoPlace([{ id: 'long', due_date: '2026-10-19', duration_minutes: 200 }], { '2026-10-19': [[1200, 1290]] });
-  assert.deepEqual(part.placed.map((p) => p.minutes), [90]);
-  assert.deepEqual(part.remaining, { long: 110 });
+  assert.deepEqual(part.placed, []);
+  assert.deepEqual(part.unplaced, ['long']);
+  assert.deepEqual(part.remaining, {});
 });
 
 test('ICS generation and patching', () => {
