@@ -69,6 +69,10 @@ export function useMeQuery() {
         }
       }
 
+      // A successful HTTP response can still contain JSON null (a broken proxy/cache response).
+      if (!status || typeof status !== 'object') {
+        throw new Error('로그인 상태 응답이 비어 있어요. 다시 시도해 주세요.');
+      }
       if (typeof status.csrfToken === 'string' && status.csrfToken) setCsrf(status.csrfToken);
       if (status.authenticated !== true) {
         keepMe(null);
