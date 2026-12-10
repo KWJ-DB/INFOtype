@@ -3,6 +3,7 @@
 import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
 import { cloudflareJobNames } from './lib/cloudflare-schedule.js';
+import { runWithRequestPool } from './db/pool.js';
 
 globalThis.__INFOtypeWorkerBindings = {
   HYPERDRIVE: env.HYPERDRIVE,
@@ -43,8 +44,10 @@ async function runScheduledJobs(controller) {
 }
 
 export default {
-  fetch: fetchApi,
+  async fetch(request, workerEnv, ctx) {
+    return runWithRequestPool(() => fetchApi(request, workerEnv, ctx));
+  },
   async scheduled(controller, _env, ctx) {
-    ctx.waitUntil(runScheduledJobs(controller));
+    ctx.waitUntil(runWithRequestPool(() => runScheduledJobs(controller)));
   },
 };
