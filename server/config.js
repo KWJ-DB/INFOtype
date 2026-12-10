@@ -1,5 +1,6 @@
 // @ts-check
-import 'dotenv/config';
+// Local Node deployments load .env; Workers receive variables/secrets from bindings.
+if (!(/** @type {any} */ (globalThis).__INFOtypeWorkerBindings)?.__INFOtypeWorker) await import('dotenv/config');
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
