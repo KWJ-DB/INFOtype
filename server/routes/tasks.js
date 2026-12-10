@@ -1,6 +1,5 @@
 // @ts-check
 import { Router } from 'express';
-import { emit } from '../lib/live.js';
 import { buildSet, exec, many, one, tx, withAdvisoryLock } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, isValidDate, todayKST, weekdayOf } from '../lib/dates.js';
@@ -167,12 +166,6 @@ router.post('/checks/reason', async (req, res) => {
   const { notify } = await import('../lib/push.js');
   await notify(req.session.userId, 'parents', { title: '할 일 못 함', body: `${t.start_time ?? ''} ${t.title} · ${reason}`.trim(), tag: `tr-${t.id}` });
   res.json({ ok: true });
-});
-
-// Other open devices (planner, pad, phone) refresh as soon as something here changes.
-router.use((req, res, next) => {
-  if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 400 && req.session?.userId) emit(req.session.userId, { type: 'changed' }); });
-  next();
 });
 
 router.post('/', async (req, res) => {
