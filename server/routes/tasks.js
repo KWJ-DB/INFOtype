@@ -536,7 +536,7 @@ const placing = new Map();
 /** Keep planner-v2 aware of legacy tasks created by the legacy splitter.
  * @param {any} client @param {string} userId @param {string} taskId @param {string} [sourceTaskId]
  */
-async function syncLegacyTaskToV2(client, userId, taskId, sourceTaskId = taskId) {
+export async function syncLegacyTaskToV2(client, userId, taskId, sourceTaskId = taskId) {
   await client.query(`INSERT INTO task_items_v2
       (id,user_id,title,description,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,sort_order,completed_at,created_at,updated_at,homework_item_id,task_kind)
     SELECT t.id,t.user_id,t.title,COALESCE(t.description,''),
