@@ -213,7 +213,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   for (const task of ordered) {
     const need = Math.max(step, Number(task.duration_minutes) || 30);
     // '오늘 마감'은 미룸 표시가 있더라도 밀린 과거 마감보다 먼저 배정한다.
-    const overdue = overdueByDate(task);
+    const overdue = overdueByDate(task) || Boolean(task.late);
     // `notBefore` keeps work off earlier days (e.g. today), unless the task is due before that day anyway.
     // not before what it needs done first
     let first = null;
