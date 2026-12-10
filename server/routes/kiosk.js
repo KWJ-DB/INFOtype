@@ -402,7 +402,7 @@ router.get('/kiosk/seat-log', async (req, res) => {
   const start = Date.parse(`${todayKST(reset)}T00:00:00+09:00`) + reset * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
   // ?since=<version>: wake immediately on a seat change; otherwise reuse one held request for up to 15 seconds.
-  await seatWait(req.session.userId, Number(req.query.since) || 0, 750);
+  await seatWait(req.session.userId, Number(req.query.since) || 0, config.isWorker ? 5_000 : 750);
   const [log, current] = await Promise.all([
     seatLog(req.session.userId, start, start + 86400e3),
     currentSeat(req.session.userId),
