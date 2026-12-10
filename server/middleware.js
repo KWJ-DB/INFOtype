@@ -41,8 +41,8 @@ export const requestLog = (req, res, next) => {
     const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
     const endpoint = req.path
       .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ':id')
-      .replace(/\\/\\d{4}-\\d{2}-\\d{2}/g, '/:date')
-      .replace(/\\/\\d+(?=\\/|$)/g, '/:n');
+      .replace(/\/\d{4}-\d{2}-\d{2}/g, '/:date')
+      .replace(/\/\d+(?=\/|$)/g, '/:n');
     logger[level]({
       method: req.method,
       path: endpoint,
