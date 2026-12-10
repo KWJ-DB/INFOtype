@@ -99,19 +99,6 @@ export async function runWithRequestPool(/** @type {() => Promise<any>} */ fn) {
   }
 }
 
-/** Express middleware: bind all DB work for this request to its own pool. */
-export function requestPoolMiddleware(_req, res, next) {
-  if (!config.isWorker) return next();
-  const requestPool = createRequestPool();
-  let closing = null;
-  const close = () => {
-    closing ??= requestPool.end().catch((error) => logger.warn({ err: String(error) }, 'request database pool close failed'));
-  };
-  res.once('finish', close);
-  res.once('close', close);
-  requestPoolStorage.run(requestPool, () => next());
-}
-
 /** Open the kept connections now (at start) and touch them every few minutes so neither side drops them. */
 export function keepConnectionsWarm() {
   if (config.isWorker) return;
