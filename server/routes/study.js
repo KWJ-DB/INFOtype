@@ -1,6 +1,7 @@
 // @ts-check
 import { zFocus } from '../lib/focus.js';
 import { Router } from 'express';
+import { emit } from '../lib/live.js';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
@@ -62,7 +63,7 @@ router.post('/study/live/start', async (req, res) => {
     VALUES($1,$2,$3,$4,now(),NULL,NULL,0)
     ON CONFLICT(user_id) DO UPDATE SET task_id=EXCLUDED.task_id,subject=EXCLUDED.subject,title=EXCLUDED.title,started_at=now(),until=NULL,paused_at=NULL,paused_seconds=0
     RETURNING started_at`, [req.session.userId,b.task_id,b.subject,b.title]);
-  emit(req.session.userId, { type: 'study-live', active: true });
+  await emit(req.session.userId, { type: 'study-live', active: true });
   res.status(201).json({ ok: true, started_at: row?.started_at ?? new Date().toISOString() });
 });
 router.post('/study/live/pause', async (req, res) => {
@@ -73,12 +74,12 @@ router.post('/study/live/pause', async (req, res) => {
         ELSE paused_seconds END,
       paused_at = CASE WHEN $2 THEN COALESCE(paused_at,now()) ELSE NULL END
     WHERE user_id=$1 RETURNING paused_at,paused_seconds`, [req.session.userId,b.paused]);
-  emit(req.session.userId, { type: 'study-live', active: Boolean(row), paused: b.paused });
+  await emit(req.session.userId, { type: 'study-live', active: Boolean(row), paused: b.paused });
   res.json({ ok: Boolean(row), paused_at: row?.paused_at ?? null, paused_seconds: row?.paused_seconds ?? 0 });
 });
 router.post('/study/live/end', async (req, res) => {
   await exec('DELETE FROM open_sittings WHERE user_id=$1', [req.session.userId]);
-  emit(req.session.userId, { type: 'study-live', active: false });
+  await emit(req.session.userId, { type: 'study-live', active: false });
   res.json({ ok: true });
 });
 
