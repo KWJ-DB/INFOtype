@@ -3,7 +3,11 @@ import cron from 'node-cron';
 import { logger } from '../lib/logger.js';
 import { syncDutyLinks } from '../lib/greenlamp.js';
 
+export function dutyLinksTick() {
+  return syncDutyLinks().catch((err) => logger.warn({ err: err.message }, 'duty links failed'));
+}
+
 export function startDutyLinks() {
-  const job = cron.schedule('*/10 * * * *', () => { syncDutyLinks().catch((err) => logger.warn({ err: err.message }, 'duty links failed')); }, { timezone: 'Asia/Seoul' });
+  const job = cron.schedule('*/10 * * * *', dutyLinksTick, { timezone: 'Asia/Seoul' });
   return { stop: () => job.stop() };
 }
