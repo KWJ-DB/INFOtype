@@ -44,9 +44,7 @@ async function runScheduledJobs(controller) {
 }
 
 export default {
-  async fetch(request, workerEnv, ctx) {
-    return runWithRequestPool(() => fetchApi(request, workerEnv, ctx));
-  },
+  fetch: fetchApi,
   async scheduled(controller, _env, ctx) {
     ctx.waitUntil(runWithRequestPool(() => runScheduledJobs(controller)));
   },
