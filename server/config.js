@@ -2,7 +2,6 @@
 // Environment loading is handled by the Node entrypoint. Worker modules must not perform
 // top-level asynchronous imports or filesystem I/O during isolate initialization.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,7 +13,7 @@ const workerEnv = Object.fromEntries(Object.entries(workerBindings).filter(([key
 const env = Object.assign({}, process.env, workerEnv, {
   DATABASE_URL: workerBindings.HYPERDRIVE?.connectionString || process.env.DATABASE_URL,
 });
-const isWorker = workerBindings.__INFOtypeWorker === true || typeof WebSocketPair !== 'undefined';
+const isWorker = workerBindings.__INFOtypeWorker === true || Boolean(workerBindings.HYPERDRIVE) || typeof globalThis.WebSocketPair !== 'undefined';
 const hasHyperdrive = Boolean(workerBindings.HYPERDRIVE?.connectionString);
 const NODE_ENV = env.NODE_ENV || 'development';
 const isProd = NODE_ENV === 'production';
@@ -48,13 +47,9 @@ function loadEncryptionKey() {
   }
   if (isProd || isWorker) throw new Error('Cloudflare Worker에는 TOKEN_ENCRYPTION_KEY secret이 필요합니다. 기존 운영 서버와 동일한 base64 32바이트 키를 설정하세요.');
   if (isTest) return crypto.createHash('sha256').update('infotype-test-key').digest();
-  const dir = path.join(ROOT, 'data');
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const keyPath = path.join(dir, 'token-encryption.key');
-  if (fs.existsSync(keyPath)) return fs.readFileSync(keyPath);
-  const key = crypto.randomBytes(32);
-  fs.writeFileSync(keyPath, key, { mode: 0o600, flag: 'wx' });
-  return key;
+  // Never generate random keys or touch the filesystem during module initialization.
+  // Production/Worker deployments must provide the persistent TOKEN_ENCRYPTION_KEY secret.
+  return crypto.createHash('sha256').update('infotype-local-development-key').digest();
 }
 
 function required(name) {
