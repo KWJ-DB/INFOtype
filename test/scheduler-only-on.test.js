@@ -14,11 +14,13 @@ test("반복 숙제 with no room on its day moves up to the day before its 학�
   assert.equal(ahead.placed[0].date, '2026-12-01');
   // 분량 나누기 (no move_by) stays on its day
   const r3 = autoPlace([{ id: 'c', due_date: '2026-12-03', duration_minutes: 60, only_on: '2026-12-01' }], /** @type {any} */ (free));
-  assert.ok(r3.placed.every((p) => p.date === '2026-12-01'));
+  assert.equal(r3.placed.length, 0, 'an indivisible task is not partially assigned');
+  assert.deepEqual(r3.unplaced, ['c']);
   // never after its deadline: what fits on its day is placed, the rest is reported
   const r2 = autoPlace([{ id: 'b', due_date: '2026-12-01', duration_minutes: 60, only_on: '2026-12-01' }], /** @type {any} */ (free));
-  assert.ok(r2.placed.every((p) => p.date === '2026-12-01'));
-  assert.equal(r2.remaining.b, 40);
+  assert.deepEqual(r2.placed, [], 'do not split a task into a partial block');
+  assert.deepEqual(r2.unplaced, ['b']);
+  assert.deepEqual(r2.remaining, {});
 });
 
 test('학원 반복 숙제 goes to the freest day between its classes; a 50-minute task fills a whole period; one 학원 not back to back', () => {
