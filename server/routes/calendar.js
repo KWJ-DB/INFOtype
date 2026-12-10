@@ -534,7 +534,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
          RETURNING id,event_key,title,kind,created_at`,
         [eventKey, user.id, title, kind],
       );
-      if (row) emit(user.id, { type: 'animation', event: row });
+      if (row) await emit(user.id, { type: 'animation', event: row });
       return res.status(row ? 201 : 200).json(row ?? { duplicate: true });
     }
     case 'active': return res.json(await scanActions.active(user.id));
