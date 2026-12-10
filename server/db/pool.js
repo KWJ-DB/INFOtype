@@ -29,7 +29,12 @@ const requestPoolStorage = new AsyncLocalStorage();
 const registeredListeners = new Map();
 
 function createRequestPool() {
-  const requestPool = new pg.Pool(poolOptions);
+  // Hyperdrive bindings may only expose their connection string while handling a
+  // request, not during isolate/module initialization.
+  const hyperdrive = /** @type {any} */ (globalThis).__INFOtypeWorkerBindings?.HYPERDRIVE;
+  const connectionString = hyperdrive?.connectionString || config.databaseUrl;
+  if (!connectionString) throw new Error('Cloudflare Worker database connection is unavailable: HYPERDRIVE binding is required.');
+  const requestPool = new pg.Pool({ ...poolOptions, connectionString });
   for (const [event, listeners] of registeredListeners) {
     for (const listener of listeners) requestPool.on(event, listener);
   }
