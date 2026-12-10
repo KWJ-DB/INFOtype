@@ -115,7 +115,9 @@ export function createApp() {
     next();
   });
 
-  const PgStore = /** @type {ReturnType<typeof PgSession>} */ (cachedStore(PgSession(session)));
+  // Worker isolates do not share process memory: use the database-backed store directly there.
+  const Store = config.isWorker ? PgSession(session) : cachedStore(PgSession(session));
+  const PgStore = /** @type {ReturnType<typeof PgSession>} */ (Store);
   app.use(
     session({
       name: 'infotype.sid',
