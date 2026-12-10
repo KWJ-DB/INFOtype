@@ -4,7 +4,11 @@ import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
 import { cloudflareJobNames } from './lib/cloudflare-schedule.js';
 
+// Copy Worker vars/secrets into the config bridge before importing Node modules.
+// Do not rely on process.env population timing during module initialization.
+const workerEnv = Object.fromEntries(Object.entries(env).filter(([, value]) => typeof value === 'string'));
 globalThis.__INFOtypeWorkerBindings = {
+  ...workerEnv,
   HYPERDRIVE: env.HYPERDRIVE,
   __INFOtypeWorker: true,
 };
