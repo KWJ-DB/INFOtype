@@ -13,7 +13,11 @@ import { logger } from '../lib/logger.js';
 export async function runDailyMaintenance() {
   // Session pruning is normally handled by connect-pg-simple's Node timer. Workers
   // disable that process timer and prune expired rows from the daily Cron instead.
-  await exec('DELETE FROM user_sessions WHERE expire < now()').catch((error) => logger.warn({ err: String(error) }, 'expired session cleanup failed'));
+  await Promise.all([
+    exec('DELETE FROM user_sessions WHERE expire < now()'),
+    exec(`DELETE FROM public.runtime_locks WHERE expires_at < now() - interval '1 day'`).catch((error) => logger.warn({ err: String(error) }, 'expired runtime lock cleanup failed')),
+  ]).catch((error) => logger.warn({ err: String(error) }, 'database cleanup failed'));
+
   const users = await many(
     'SELECT user_id FROM materials UNION SELECT user_id FROM mock_exam_records',
   );
