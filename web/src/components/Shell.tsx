@@ -11,6 +11,7 @@ import { Languages,
   Swords,
   FileQuestion,
   MonitorPlay,
+  Globe,
 } from 'lucide-react';
 import { api, get, primePasskey } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -44,6 +45,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/duel', label: '경쟁', icon: <Swords /> },
         { to: '/quiz', label: '시험지 만들기', icon: <FileQuestion /> },
         { to: '/ebsi', label: 'EBSi', icon: <MonitorPlay />, href: EBSI },
+        { to: '/tongsarang', label: '통사랑', icon: <Globe />, href: 'https://tongsarang.kr/' },
         { to: '/chat', label: '채팅', icon: <MessageCircle /> },
       ],
     },
