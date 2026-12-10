@@ -79,9 +79,11 @@ const workerPool = new Proxy({}, {
   },
 });
 
-const nodePool = config.isWorker ? null : new pg.Pool(poolOptions);
-/** @type {any} */
-export const pool = config.isWorker ? workerPool : nodePool;
+/** @type {pg.Pool} */
+const workerPoolTyped = /** @type {pg.Pool} */ (workerPool);
+/** @type {pg.Pool} */
+const nodePool = config.isWorker ? workerPoolTyped : new pg.Pool(poolOptions);
+export const pool = nodePool;
 pool.on('error', (err) => logger.error({ err: err.message }, 'postgres pool error'));
 
 /** Run a Cloudflare scheduled task with one request-scoped PostgreSQL pool. */
