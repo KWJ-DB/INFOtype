@@ -235,6 +235,30 @@ export async function withAdvisoryLock(key, fn) {
 }
 
 /**
+ * Register Express work that starts from a response 'finish' listener so the
+ * request-scoped pg pool is not closed until the post-response work completes.
+ * @returns {(task: () => Promise<unknown>) => void}
+ */
+export function deferAfterResponse() {
+  const context = requestPoolStorage.getStore();
+  let resolveTask;
+  const completion = new Promise((resolve) => { resolveTask = resolve; });
+  if (context) context.afterResponseTasks.push(completion);
+  let started = false;
+  return (task) => {
+    if (started) return;
+    started = true;
+    void Promise.resolve().then(task).then(
+      () => resolveTask(undefined),
+      (error) => {
+        logger.warn({ err: error instanceof Error ? error.message : String(error) }, 'after-response task failed');
+        resolveTask(undefined);
+      },
+    );
+  };
+}
+
+/**
  * Build `SET a=$n, b=$n+1` for a partial update from an already validated patch object.
  * @param {Record<string, unknown>} patch
  * @param {number} [startIndex]
