@@ -51,8 +51,7 @@ const MockExams = lazyPage(() => import('./pages/MockExams'));
 const ReportPage = lazyPage(() => import('./components/Report'));
 const Duel = lazyPage(() => import('./pages/Duel'));
 const QuizPage = lazyPage(() => import('./pages/Quiz'));
-function GoTong() { window.location.replace('https://tongsarang.kr/'); return null; }
-function GoEbsi() { window.location.replace('https://www.ebsi.co.kr/ebs/xip/xipa/retrieveSCVMainInfo.ebs?irecord=202603241&targetCd=D100&cookieGradeVal=high1'); return null; }
+const Inside = lazyPage(() => import('./pages/Inside'));
 const DuelJoin = lazyPage(() => import('./pages/Duel').then((m) => ({ default: m.DuelJoin })));
 const Assessments = lazyPage(() => import('./pages/Assessments'));
 const AssessmentDetail = lazyPage(() => import('./pages/AssessmentDetail'));
@@ -330,8 +329,8 @@ export function App() {
             <Route path="/report" element={<ReportPage />} />
             <Route path="/duel" element={<Duel />} />
             <Route path="/quiz" element={<QuizPage />} />
-            <Route path="/ebsi" element={<GoEbsi />} />
-            <Route path="/tongsarang" element={<GoTong />} />
+            <Route path="/ebsi" element={<Inside site="ebsi" />} />
+            <Route path="/tongsarang" element={<Inside site="tongsarang" />} />
             <Route path="/quiz/:id" element={<QuizPage />} />
             <Route path="/duel/join/:token" element={<DuelJoin />} />
             <Route path="/planning-v2" element={<PlanningV2 />} />

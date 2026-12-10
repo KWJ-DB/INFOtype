@@ -441,3 +441,8 @@ html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .p
 .qz .qz-pages { display: grid; gap: 12px; }
 .qz .qz-wiped { width: 100%; border-radius: 14px; border: 1px solid var(--line); display: block; }
 .qz .qz-wiped.is-wait { aspect-ratio: 4 / 3; background: var(--surface-2); }
+
+/* 다른 사이트를 안에서 */
+.inside { display: grid; grid-template-rows: auto 1fr; height: calc(100dvh - var(--inside-top, 120px)); min-height: 480px; gap: 8px; }
+.inside-bar { display: flex; align-items: center; gap: 6px; } .inside-bar b { flex: 1; font-size: 18px; font-weight: 800; }
+.inside-frame { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 14px; background: #fff; }

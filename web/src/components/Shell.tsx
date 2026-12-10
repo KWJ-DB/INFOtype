@@ -29,8 +29,6 @@ import { useEdgeSwipeBack } from '../lib/gestures';
 import 'glisse/styles.css';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean; href?: string };
-/** EBSi 수능특강·완성 강의 (opened in its own tab; the site does not allow being shown inside another) */
-const EBSI = 'https://www.ebsi.co.kr/ebs/xip/xipa/retrieveSCVMainInfo.ebs?irecord=202603241&targetCd=D100&cookieGradeVal=high1';
 
 export function useNav(): { group: string; items: NavItem[] }[] {
   return [
@@ -44,8 +42,8 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/report', label: '리포트', icon: <BarChart3 /> },
         { to: '/duel', label: '경쟁', icon: <Swords /> },
         { to: '/quiz', label: '시험지 만들기', icon: <FileQuestion /> },
-        { to: '/ebsi', label: 'EBSi', icon: <MonitorPlay />, href: EBSI },
-        { to: '/tongsarang', label: '통사랑', icon: <Globe />, href: 'https://tongsarang.kr/' },
+        { to: '/ebsi', label: 'EBSi', icon: <MonitorPlay /> },
+        { to: '/tongsarang', label: '통사랑', icon: <Globe /> },
         { to: '/chat', label: '채팅', icon: <MessageCircle /> },
       ],
     },
