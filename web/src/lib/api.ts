@@ -142,7 +142,7 @@ export function api<T = unknown>(path: string, opts: Options = {}, retried = fal
   return p;
 }
 
-async function request<T = unknown>(path: string, opts: Options = {}, retried = false): Promise<T> {
+async function request<T = unknown>(path: string, opts: Options = {}, retried = false, csrfRetried = false): Promise<T> {
   const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
   // a save known to need the check, with no check in the last minutes: ask now, on the tap, not after a round trip
   if (method !== 'GET' && !retried && opts.stepUp !== false && !isNativeApp && !qrSession()
@@ -192,8 +192,11 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
   if (!res.ok) {
     const message = (data && typeof data === 'object' && 'error' in data ? String((data as { error: string }).error) : '') || `요청을 처리하지 못했어요. (${res.status} ${method} ${path.split('?')[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id')})`;
     const code = data && typeof data === 'object' && 'code' in data ? String((data as { code: string }).code) : undefined;
-    if (res.status === 403 && code === 'CSRF') {
+    if (res.status === 403 && code === 'CSRF' && !csrfRetried) {
+      // The CSRF middleware rejects the request before its route runs, so it is safe to
+      // refresh the token and retry the exact request once instead of failing the save/login.
       await refreshCsrf();
+      return request<T>(path, opts, retried, true);
     }
     if (res.status === 403 && (code === 'PASSKEY_REQUIRED' || code === 'KEYCHAIN_REQUIRED') && !retried && opts.stepUp !== false) {
       // signed in by face: no keychain is ever asked on this device (the few passkey-only steps just say so)
