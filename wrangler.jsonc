@@ -16,6 +16,12 @@
     "BASE_URL": "https://infotype.pages.dev",
     "RP_ID": "infotype.pages.dev"
   },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "39b028c79a92413f883176f961776fd0"
+    }
+  ],
   "triggers": {
     "crons": [
       "* * * * *",
