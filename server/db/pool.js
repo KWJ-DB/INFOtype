@@ -87,7 +87,7 @@ pool.on('error', (err) => logger.error({ err: err.message }, 'postgres pool erro
 export async function runWithRequestPool(/** @type {() => Promise<any>} */ fn) {
   if (!config.isWorker) return fn();
   const requestPool = createRequestPool();
-  const context = { pool: requestPool, afterResponseTasks: /** @type {Promise<unknown>[]} */ ([]) };
+  const context = { pool: requestPool, afterResponseTasks: /** @type {Promise<unknown>[]} */ ([]), liveEmitted: false };
   try {
     const result = await requestPoolStorage.run(context, fn);
     // Express finish hooks (for example the parent's undoable plan-change snapshot)
@@ -264,6 +264,17 @@ export async function withAdvisoryLock(key, fn) {
       logger.warn({ lockKey, err: error instanceof Error ? error.message : String(error) }, 'runtime lock release failed');
     });
   }
+}
+
+/** Mark that this request already persisted and broadcast its own live event. */
+export function markLiveEmission() {
+  const context = requestPoolStorage.getStore();
+  if (context) context.liveEmitted = true;
+}
+
+/** Whether the current request already emitted a durable live change. */
+export function didEmitLive() {
+  return requestPoolStorage.getStore()?.liveEmitted === true;
 }
 
 /**
