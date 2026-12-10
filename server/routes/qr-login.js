@@ -1,6 +1,7 @@
 // @ts-check
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { NoTimerRateLimitStore } from '../middleware.js';
 import { config } from '../config.js';
 import { exec, one } from '../db/pool.js';
