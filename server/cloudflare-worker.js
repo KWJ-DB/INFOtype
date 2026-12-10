@@ -3,14 +3,14 @@
 import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
 import { cloudflareJobNames } from './lib/cloudflare-schedule.js';
-import { runWithRequestPool } from './db/pool.js';
 
 globalThis.__INFOtypeWorkerBindings = {
   HYPERDRIVE: env.HYPERDRIVE,
   __INFOtypeWorker: true,
 };
 
-// Load configuration only after Worker bindings are available.
+// Load Worker-aware configuration and its DB runtime only after the binding marker exists.
+const { runWithRequestPool } = await import('./db/pool.js');
 const { createApp } = await import('./app.js');
 const app = createApp();
 app.listen(3000);
