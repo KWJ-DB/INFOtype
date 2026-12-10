@@ -80,5 +80,8 @@ export async function emit(/** @type {string} */ userId, /** @type {Record<strin
     console.error('[INFOtype live cursor]', error instanceof Error ? error.message : String(error));
   }
   broadcastLive(userId, { ...data, sequence });
+  // LiveSync invalidates active queries on a generic change event. Keep that
+  // contract even when a route also emits a domain-specific event type.
+  if (data.type !== 'changed') broadcastLive(userId, { type: 'changed', sequence });
   return sequence;
 }
