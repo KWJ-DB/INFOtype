@@ -641,7 +641,7 @@ async function createAssignmentPlan(uid,input){
    urgencyScore:Math.max(daysToExam==null?0:Math.max(0,(row.exam_deadline?120:80)-daysToExam*2),Math.max(0,60-daysToDue)),
    focusByHour:subjectFocus[subject]??{},
    // Re-run original placement rules after postponing an incomplete task; do not pin it to tomorrow.
-   manualDate:row.planned_date?String(row.planned_date).slice(0,10):undefined,
+   manualDate:row.planned_date&&!routineHomework?String(row.planned_date).slice(0,10):undefined,
    // Keep a manually chosen date only when one exists; fresh tasks need an initial day assignment.
    // Routine homework's legacy planned_date is its due-day placeholder, not a manually fixed placement.
    keepDate:Boolean(row.planned_date && !routineHomework)
