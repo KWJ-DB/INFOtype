@@ -116,7 +116,7 @@ export function trackRequestTask(task) {
 export function requestPoolMiddleware(_req, res, next) {
   if (!config.isWorker) return next();
   const requestPool = createRequestPool();
-  const context = { pool: requestPool, afterResponseTasks: /** @type {Promise<unknown>[]} */ ([]) };
+  const context = { pool: requestPool, afterResponseTasks: /** @type {Promise<unknown>[]} */ ([]), liveEmitted: false };
   let closing = false;
   const close = () => {
     if (closing) return;
