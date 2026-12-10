@@ -8,7 +8,7 @@ import session from 'express-session';
 import PgSession from 'connect-pg-simple';
 import helmet from 'helmet';
 import { config } from './config.js';
-import { deferAfterResponse, pool } from './db/pool.js';
+import { deferAfterResponse, pool, requestPoolMiddleware } from './db/pool.js';
 import { logger } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
 import { cachedStore } from './lib/session-store.js';
@@ -55,6 +55,8 @@ import mockExamRoutes, { serveMockFile } from './routes/mock-exams.js';
 
 export function createApp() {
   const app = express();
+  // Start the request-local Worker DB context before session middleware touches Postgres.
+  app.use(requestPoolMiddleware);
   app.disable('x-powered-by');
   app.set('trust proxy', config.isProd ? 1 : false);
 
