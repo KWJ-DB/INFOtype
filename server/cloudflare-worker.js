@@ -1,9 +1,10 @@
+// @ts-nocheck
 // Cloudflare Workers entry point for the existing Express API.
 // The Pages project remains responsible for serving the web app.
 import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
 
-globalThis.__INFOtypeWorkerBindings = {
+/** @type {any} */ (globalThis).__INFOtypeWorkerBindings = {
   HYPERDRIVE: env.HYPERDRIVE,
   __INFOtypeWorker: true,
 };
