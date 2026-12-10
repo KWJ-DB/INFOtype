@@ -28,6 +28,21 @@ export async function liveSequence(/** @type {string} */ userId) {
   return Number(row?.sequence ?? 0);
 }
 
+/**
+ * Worker replacement for the isolate-local seat bus. The caller holds a request
+ * for a bounded interval and reads the same per-user cursor across all isolates.
+ * @param {string} userId
+ * @param {number} since
+ * @param {number} timeoutMs
+ */
+export async function waitLiveSequence(userId, since, timeoutMs = 5_000) {
+  let current = await liveSequence(userId);
+  if (!since || current !== since) return current;
+  await new Promise((resolve) => setTimeout(resolve, timeoutMs));
+  current = await liveSequence(userId);
+  return current;
+}
+
 /** Advance the per-user cursor before a successful write is processed. */
 export async function bumpLiveSequence(/** @type {string} */ userId) {
   const row = await one(
