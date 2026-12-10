@@ -1,4 +1,4 @@
-import { one } from '../db/pool.js';
+import { markLiveEmission, one } from '../db/pool.js';
 
 /** @type {Map<string, Set<import('express').Response>>} */
 const clients = new Map();
@@ -50,6 +50,7 @@ export function broadcastLive(/** @type {string} */ userId, /** @type {Record<st
 
 /** Advance the shared cursor and fan out the same event to local SSE clients. */
 export async function emit(/** @type {string} */ userId, /** @type {Record<string, unknown>} */ data) {
+  markLiveEmission();
   let sequence = Date.now();
   try {
     sequence = await bumpLiveSequence(userId);
