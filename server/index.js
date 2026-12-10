@@ -1,3 +1,4 @@
+import 'dotenv/config';
 // @ts-check
 import { config } from './config.js';
 import { createApp } from './app.js';
