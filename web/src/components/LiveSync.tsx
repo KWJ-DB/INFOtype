@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 /**
- * Cross-device updates: the API sends a tiny per-user event when a save succeeds.
+ * Cross-device updates: use per-isolate SSE where available and a small durable
+ * sequence check so saves also reach screens connected to a different Worker isolate.
  * Invalidate only active queries and coalesce bursts from multi-row saves.
  */
 export function LiveSync() {
@@ -11,6 +12,9 @@ export function LiveSync() {
   useEffect(() => {
     let source: EventSource | null = null;
     let disposed = false;
+    let lastSequence: number | null = null;
+    let pollTimer: number | undefined;
+
     const refresh = () => {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
@@ -20,6 +24,25 @@ export function LiveSync() {
         });
       }, 180);
     };
+
+    const pollState = async () => {
+      if (disposed || document.hidden) return;
+      try {
+        const response = await fetch('/api/live/state', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) return;
+        const data = await response.json() as { sequence?: number | string };
+        const next = Number(data.sequence ?? 0);
+        if (lastSequence !== null && next !== lastSequence) refresh();
+        lastSequence = next;
+      } catch {
+        // SSE and ordinary query refetching remain available while the cursor endpoint recovers.
+      }
+    };
+
     const connect = () => {
       if (disposed || document.hidden) return;
       source?.close();
@@ -27,22 +50,31 @@ export function LiveSync() {
       source.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data) as { type?: string };
-          if (data.type === 'changed') refresh();
+          if (data.type === 'changed') {
+            if (typeof data.sequence === 'number') lastSequence = data.sequence;
+            refresh();
+          }
         } catch { /* ignore malformed events */ }
       };
     };
+
     connect();
+    void pollState();
+    pollTimer = window.setInterval(() => { void pollState(); }, 15_000);
+
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         refresh();
-        if (!source || source.readyState === EventSource.CLOSED) connect();
+        connect();
+        void pollState();
       } else source?.close();
     };
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', refresh);
+    window.addEventListener('focus', () => { refresh(); void pollState(); });
     return () => {
       disposed = true;
       window.clearTimeout(timer.current);
+      if (pollTimer !== undefined) window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', refresh);
       source?.close();
