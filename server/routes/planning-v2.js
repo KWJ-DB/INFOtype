@@ -666,7 +666,6 @@ async function createAssignmentPlan(uid,input){
        ? {periods:managedTimes.map(([start,end],i)=>({start,end,focusEnd:end,label:'교시 '+(i+1)}))}
        : {}),
  });
- if (process.env.NODE_ENV === 'test' && taskRows.some(row => row.origin === 'homework')) console.error('[planning-v2-debug]', JSON.stringify({ from: input.from, to: input.to, rows: taskRows.map(row => ({ id: row.id, planned_date: row.planned_date, task_due_date: row.task_due_date, input_date: row.input_date, homework_due_date: row.homework_due_date, academy_date: row.academy_date, status: row.status })), tasks: tasks.map(task => ({ id: task.id, inputDate: task.inputDate, academyDate: task.academyDate, availableFrom: task.availableFrom, dueDate: task.dueDate, manualDate: task.manualDate, keepDate: task.keepDate, durationMinutes: task.durationMinutes })), placements: result.placements, unplaced: result.unplaced }));
  const placements=result.placements.map(p=>{
   const before=preAcademyPlans
    .filter(x=>x.date===p.date&&x.location==='green_square'&&p.start>=x.breakStart&&p.end<=x.departureTime)
