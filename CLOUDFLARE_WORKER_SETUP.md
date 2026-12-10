@@ -12,7 +12,7 @@
 
 ## Worker deployment
 
-Run from the repository root:
+For the existing Worker Git integration, use repository root (`/`) as the working directory, `npm ci` as the build command, and `npm run deploy:worker` as the deploy command. The equivalent manual commands from the repository root are:
 
 ```bash
 npm ci
@@ -46,13 +46,21 @@ The non-secret values `NODE_ENV`, `BASE_URL`, and `RP_ID` are already set in `wr
 
 ### Recommended database connection
 
-Cloudflare Hyperdrive is available on Workers Free and has a daily query allowance. Create a Hyperdrive connection using the same Supabase PostgreSQL connection string, then add a Worker binding named exactly `HYPERDRIVE`. The Worker automatically uses `HYPERDRIVE.connectionString` when that binding exists. Alternatively, omit Hyperdrive and add the existing Supabase session-pooler URL as the `DATABASE_URL` secret.
+Cloudflare Hyperdrive is included on Workers Free and has a 100,000-query daily allowance. Create a Hyperdrive configuration using the existing Supabase PostgreSQL connection string. Copy the generated Hyperdrive ID and add this property to `wrangler.jsonc` before deploying:
+
+```jsonc
+"hyperdrive": [
+  { "binding": "HYPERDRIVE", "id": "PASTE_THE_HYPERDRIVE_ID_HERE" }
+]
+```
+
+The Worker automatically uses `HYPERDRIVE.connectionString`. Alternatively, skip Hyperdrive and add the existing Supabase PostgreSQL URL as the encrypted `DATABASE_URL` secret.
 
 Do not use a Supabase service-role key as a PostgreSQL connection string. They are different credentials.
 
 ## Safe cutover order
 
-1. Create a Cloudflare Hyperdrive configuration for the current Supabase PostgreSQL database, then add a Worker binding named exactly `HYPERDRIVE` to the `infotype` Worker. Alternatively add `DATABASE_URL` as an encrypted Worker secret.
+1. Create the Hyperdrive configuration, copy its ID into `wrangler.jsonc` as shown above, and keep the binding name exactly `HYPERDRIVE`. Alternatively use the existing `DATABASE_URL` as an encrypted Worker secret.
 2. Add all of the Worker secrets listed above. Keep `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY` identical to Render.
 3. Set `NODE_ENV=production`, `BASE_URL=https://infotype.pages.dev`, and `RP_ID=infotype.pages.dev`.
 4. Deploy the Worker from the repository root.
