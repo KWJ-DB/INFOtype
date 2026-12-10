@@ -236,8 +236,13 @@ function FaceLogin({ onSignedIn }: { onSignedIn: (o: Origin, name?: string, avat
           headers: { ...headers(), 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf.csrfToken } : {}) },
           body: JSON.stringify(trusted ? { samples } : { phone, samples }),
         });
-        const body = (await r.json().catch(() => ({}))) as { csrfToken?: string; name?: string; avatar?: string | null; error?: string };
-        if (!r.ok || !body.csrfToken) throw new Error(body.error || '얼굴로 로그인하지 못했어요.');
+        const parsed: unknown = await r.json().catch(() => null);
+        const body = parsed && typeof parsed === 'object'
+          ? parsed as { csrfToken?: unknown; name?: string; avatar?: string | null; error?: string }
+          : null;
+        if (!r.ok || !body || typeof body.csrfToken !== 'string' || !body.csrfToken) {
+          throw new Error(body && typeof body.error === 'string' ? body.error : '얼굴 로그인 응답이 비어 있어요. 다시 시도해 주세요.');
+        }
         return body as { csrfToken: string; name?: string; avatar?: string | null };
       });
       if (!d || typeof d.csrfToken !== 'string' || !d.csrfToken) {
