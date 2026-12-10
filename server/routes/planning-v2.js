@@ -642,7 +642,8 @@ async function createAssignmentPlan(uid,input){
    focusByHour:subjectFocus[subject]??{},
    // Re-run original placement rules after postponing an incomplete task; do not pin it to tomorrow.
    manualDate:row.planned_date?String(row.planned_date).slice(0,10):undefined,
-   keepDate:true
+   // Keep a manually chosen date only when one exists; fresh tasks need an initial day assignment.
+   keepDate:Boolean(row.planned_date)
   };
  });
  /** @type {Record<number,number>} */
