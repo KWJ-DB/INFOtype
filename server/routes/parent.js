@@ -6,6 +6,7 @@
  * Also the student's own web push sign-up.
  */
 import { seatVer, seatWait } from '../lib/seatBus.js';
+import { config } from '../config.js';
 import { subscribe as subscribeLive, emit } from '../lib/live.js';
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
@@ -366,7 +367,9 @@ publicRoutes.get('/:token/seat', async (req, res) => {
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const start = Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
-  await seatWait(l.user_id, Number(req.query.since) || 0, 500);
+  // Worker isolates do not share the in-memory seat bus. Hold the request longer
+  // to avoid the parent's 50ms refetch loop consuming the Free request allowance.
+  await seatWait(l.user_id, Number(req.query.since) || 0, config.isWorker ? 5_000 : 500);
   const [log, current] = await Promise.all([
     seatLog(l.user_id, start, start + 86400e3),
     currentSeat(l.user_id),
