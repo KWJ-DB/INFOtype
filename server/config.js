@@ -13,6 +13,7 @@ const env = {
   DATABASE_URL: workerBindings.HYPERDRIVE?.connectionString || process.env.DATABASE_URL,
 };
 const isWorker = workerBindings.__INFOtypeWorker === true;
+const hasHyperdrive = Boolean(workerBindings.HYPERDRIVE?.connectionString);
 const NODE_ENV = env.NODE_ENV || 'development';
 const isProd = NODE_ENV === 'production';
 const isTest = NODE_ENV === 'test';
