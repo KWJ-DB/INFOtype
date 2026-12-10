@@ -10,7 +10,7 @@ import { logger } from '../lib/logger.js';
  * - backfill mock-exam study sessions for accurate planner/study totals.
  * Run once daily in the background so list and planner GETs remain read-only and fast.
  */
-async function runDailyMaintenance() {
+export async function runDailyMaintenance() {
   const users = await many(
     'SELECT user_id FROM materials UNION SELECT user_id FROM mock_exam_records',
   );
