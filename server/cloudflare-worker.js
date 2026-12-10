@@ -1,6 +1,5 @@
 // @ts-nocheck
 // INFOtype API on Cloudflare Workers. Pages continues to serve the static web app.
-import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
 import { cloudflareJobNames } from './lib/cloudflare-schedule.js';
 
@@ -13,13 +12,24 @@ globalThis.__INFOtypeWorkerBindings = {
   __INFOtypeWorker: true,
 };
 
-// Load Worker-aware configuration and its DB runtime only after the binding marker exists.
-const { runWithRequestPool, withAdvisoryLock } = await import('./db/pool.js');
-const { createApp } = await import('./app.js');
-const app = createApp();
-app.listen(3000);
-
-const fetchApi = httpServerHandler({ port: 3000 });
+// The Express app imports the complete API route graph (including WebAuthn, PDF,
+// calendar and file handlers). Defer that graph until the first HTTP request so
+// Cloudflare's module-startup CPU budget is not spent evaluating the whole app.
+let fetchApiPromise;
+async function getFetchApi() {
+  if (!fetchApiPromise) {
+    fetchApiPromise = (async () => {
+      const [{ httpServerHandler }, { createApp }] = await Promise.all([
+        import('cloudflare:node'),
+        import('./app.js'),
+      ]);
+      const app = createApp();
+      app.listen(3000);
+      return httpServerHandler({ port: 3000 });
+    })();
+  }
+  return fetchApiPromise;
+}
 
 const scheduledHandlers = {
   'daily-kakao': async () => (await import('./jobs/daily-kakao.js')).dailyKakaoTick(),
@@ -49,8 +59,14 @@ async function runScheduledJobs(controller) {
 }
 
 export default {
-  fetch: fetchApi,
+  async fetch(request) {
+    const handler = await getFetchApi();
+    return handler(request);
+  },
   async scheduled(controller, _env, ctx) {
-    ctx.waitUntil(runWithRequestPool(() => withAdvisoryLock('cloudflare-scheduler-global', () => runScheduledJobs(controller))));
+    ctx.waitUntil((async () => {
+      const { runWithRequestPool, withAdvisoryLock } = await import('./db/pool.js');
+      await runWithRequestPool(() => withAdvisoryLock('cloudflare-scheduler-global', () => runScheduledJobs(controller)));
+    })());
   },
 };
