@@ -254,6 +254,11 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
       )
       AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=t.id)
       AND NOT EXISTS (SELECT 1 FROM study_sessions ss WHERE ss.task_id=t.id)
+      AND NOT EXISTS (
+        SELECT 1 FROM routine_class_shifts sh,
+          LATERAL jsonb_array_elements(COALESCE(sh.log->'moves','[]'::jsonb)) moved
+        WHERE sh.routine_id=t.routine_id AND moved->>'task'=t.id::text
+      )
       AND NOT EXISTS (SELECT 1 FROM material_homework_prompts p WHERE p.user_id=$1 AND p.task_id=t.id)
       AND t.material_page_from IS NULL AND t.material_page_to IS NULL`, [userId,today]);
   // Keep the V2 planner mirror in sync so a soft-dropped legacy duplicate or stale task cannot be re-assigned.
