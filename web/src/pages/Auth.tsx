@@ -100,10 +100,19 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/passkey/options');
       const response = await startAuthentication({ optionsJSON: options });
       const result = await post<{ csrfToken?: string; name?: string; avatar?: string | null } | null>('/api/auth/passkey/verify', { response });
-      if (!result || typeof result.csrfToken !== 'string' || !result.csrfToken) {
-        throw new Error('로그인 응답에 보안 토큰이 없어요. 다시 로그인해 주세요.');
+
+      // Some proxy/session combinations can deliver the successful verification response
+      // before the refreshed session cookie is visible to the page. Recover the CSRF token
+      // from the same-origin session endpoint instead of abandoning a valid passkey sign-in.
+      let csrfToken = result && typeof result.csrfToken === 'string' ? result.csrfToken : '';
+      if (!csrfToken) {
+        const refreshed = await get<{ csrfToken?: string } | null>('/api/auth/csrf');
+        csrfToken = refreshed && typeof refreshed.csrfToken === 'string' ? refreshed.csrfToken : '';
       }
-      setCsrf(result.csrfToken);
+      if (!csrfToken) {
+        throw new Error('패스키 인증은 끝났지만 로그인 세션 확인이 지연되고 있어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.');
+      }
+      setCsrf(csrfToken);
       try { localStorage.removeItem('infotype.face-session'); } catch { /* storage off */ }
       if (nativeHandoff) {
         // Server-side 302 lets ASWebAuthenticationSession intercept the registered app scheme.
