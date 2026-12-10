@@ -10,7 +10,7 @@ import {
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { config } from '../config.js';
-import { exec, many, one } from '../db/pool.js';
+import { exec, many, one, trackRequestTask, withAdvisoryLock } from '../db/pool.js';
 import { decryptText, dobHash, encryptText, phoneHash, randomToken, safeEqual, uuid } from '../lib/crypto.js';
 import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized, unavailable } from '../lib/errors.js';
 import { getUser, invalidateUserCache } from '../lib/accounts.js';
@@ -590,6 +590,26 @@ function faceMatch(/** @type {number[][]} */ mine, /** @type {number[][]} */ sam
 /** Like Face ID, a check that clearly passes teaches the stored face a little (new angles, light, hair). */
 const learnWrites = new Map();
 async function learnFace(/** @type {string} */ userId, /** @type {number[][]} */ mine, /** @type {number[][]} */ looks, /** @type {number[]} */ nearest) {
+  // Workers do not retain a 30-second in-memory timer between requests.
+  // Merge into the latest database value immediately under a shared lock so two
+  // devices cannot overwrite one another's newly learned face samples.
+  if (config.isWorker) {
+    await withAdvisoryLock(`face-learn:${userId}`, async () => {
+      const current = await readFace(userId);
+      if (!current.length) return;
+      const distances = looks.map((sample) => Math.min(...current.map((stored) => faceDistance(sample, stored))));
+      const additions = looks.filter((_, i) => distances[i] < FACE_MEAN && distances[i] > 0.04).slice(0, 4);
+      if (!additions.length) return;
+      const merged = current.length + additions.length > FACE_KEEP
+        ? [...current.slice(0, 400), ...current.slice(400 + current.length + additions.length - FACE_KEEP), ...additions]
+        : [...current, ...additions];
+      await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1 AND face_descriptor IS NOT NULL', [userId, JSON.stringify({ enc: encryptText(JSON.stringify(merged)) })]);
+      invalidateUserCache(userId);
+      faceCache.set(userId, { at: Date.now(), v: merged });
+    });
+    return;
+  }
+
   // only looks clearly me, and new enough to teach something (not near copies of stored ones)
   const add = looks.filter((_, i) => nearest[i] < FACE_MEAN && nearest[i] > 0.04).slice(0, 4);
   if (!add.length) return;
@@ -617,7 +637,7 @@ passkeyAccountRoutes.post('/auth/face-test', faceLimiter, async (req, res) => {
   const score = Math.max(0, Math.min(100, Math.round((1 - m.mean / (FACE_MATCH * 2)) * 100)));
   const fresh = (req.session.via === 'passkey' || req.session.via === 'face') && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS && (req.session.faceFails ?? 0) < FACE_TRIES;
   if (m.ok && req.body?.renew === true && fresh) { req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'face'; }
-  if (m.ok) void learnFace(req.session.userId, mine, samples, m.nearest).catch(() => undefined);
+  if (m.ok) void trackRequestTask(learnFace(req.session.userId, mine, samples, m.nearest)).catch(() => undefined);
   res.json({ match: m.ok, live: m.live, score });
 });
 /**
@@ -637,7 +657,7 @@ export async function faceProof(/** @type {import('express').Request} */ req) {
   if (!fm.ok) { req.session.faceFails = (req.session.faceFails ?? 0) + 1; return false; }
   req.session.faceFails = 0;
   req.session.verifiedAt = Date.now(); req.session.freshVia = 'face';
-  void learnFace(req.session.userId, mine, samples, fm.nearest).catch(() => undefined);
+  void trackRequestTask(learnFace(req.session.userId, mine, samples, fm.nearest)).catch(() => undefined);
   return true;
 }
 
