@@ -148,7 +148,7 @@ export async function planGate(req, res, next) {
     const { method, path } = req;
     const body = req.body;
     const runAfterResponse = deferAfterResponse();
-    res.on('finish', () => {
+    const finishPlanSnapshot = () => {
       runAfterResponse(async () => {
         if (res.statusCode >= 400) return;
         const diff = changes(before, await snapshot(userId, path));
@@ -157,7 +157,9 @@ export async function planGate(req, res, next) {
         await exec(`INSERT INTO plan_requests(id, user_id, method, path, body, summary, status, before) VALUES($1,$2,$3,$4,$5,$6,'applied',$7)`, [id, userId, method, path, JSON.stringify(body ?? {}), summary, JSON.stringify(diff)]);
         await notify(userId, 'parents', { title: '계획 바뀜', body: summary, tag: `plan-${id}` });
       });
-    });
+    };
+    res.once('finish', finishPlanSnapshot);
+    res.once('close', () => runAfterResponse(async () => undefined));
     next();
   } catch (e) { next(e); }
 }
