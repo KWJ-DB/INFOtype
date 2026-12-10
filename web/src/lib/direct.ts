@@ -3,7 +3,7 @@
  * answer /api with the web page itself). The site then talks to the API on Render directly and carries the
  * session in a header, since Safari drops cookies for another site. Kept for this browser tab only.
  */
-const API = 'https://infotype-api.onrender.com';
+const API = 'https://infotype.502duck.workers.dev';
 const MODE = 'infotype.direct';
 const TOKEN = 'infotype.directSession';
 
