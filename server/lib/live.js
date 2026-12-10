@@ -27,30 +27,35 @@ export async function liveSequence(/** @type {string} */ userId) {
   return Number(row?.sequence ?? 0);
 }
 
-/**
- * Advance the per-user cursor in Postgres before broadcasting locally.
- * The database cursor is the cross-isolate fallback; the local SSE fan-out is
- * still used for connected clients handled by the same warm isolate.
- */
+/** Advance the per-user cursor before a successful write is processed. */
+export async function bumpLiveSequence(/** @type {string} */ userId) {
+  const row = await one(
+    `INSERT INTO public.user_live_state(user_id, sequence, changed_at)
+     VALUES($1, 1, now())
+     ON CONFLICT (user_id) DO UPDATE
+     SET sequence = user_live_state.sequence + 1, changed_at = now()
+     RETURNING sequence`,
+    [userId],
+  );
+  return Number(row?.sequence ?? 0);
+}
+
+/** Notify clients connected to this isolate (durable cross-isolate checks use liveSequence). */
+export function broadcastLive(/** @type {string} */ userId, /** @type {Record<string, unknown>} */ data) {
+  const set = clients.get(userId);
+  if (!set) return;
+  const line = `data: ${JSON.stringify(data)}\\n\\n`;
+  for (const r of set) { try { r.write(line); } catch { /* closed */ } }
+}
+
+/** Advance the shared cursor and fan out the same event to local SSE clients. */
 export async function emit(/** @type {string} */ userId, /** @type {Record<string, unknown>} */ data) {
   let sequence = Date.now();
   try {
-    const row = await one(
-      `INSERT INTO public.user_live_state(user_id, sequence, changed_at)
-       VALUES($1, 1, now())
-       ON CONFLICT (user_id) DO UPDATE
-       SET sequence = user_live_state.sequence + 1, changed_at = now()
-       RETURNING sequence`,
-      [userId],
-    );
-    if (row?.sequence != null) sequence = Number(row.sequence);
+    sequence = await bumpLiveSequence(userId);
   } catch (error) {
-    // Keep the in-isolate broadcast working if the durable cursor is temporarily unavailable.
     console.error('[INFOtype live cursor]', error instanceof Error ? error.message : String(error));
   }
-  const set = clients.get(userId);
-  if (!set) return sequence;
-  const line = `data: ${JSON.stringify({ ...data, sequence })}\\n\\n`;
-  for (const r of set) { try { r.write(line); } catch { /* closed */ } }
+  broadcastLive(userId, { ...data, sequence });
   return sequence;
 }
