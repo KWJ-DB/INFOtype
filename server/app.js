@@ -49,7 +49,7 @@ import greenlampRoutes from './routes/greenlamp.js';
 import { publicRoutes as parentPublic, studentRoutes as parentStudent } from './routes/parent.js';
 import { planGate, replayRoutes, setReplayRoutes } from './lib/plans.js';
 import { clearBusy } from './routes/schedule.js';
-import { emit, liveSequence, subscribe } from './lib/live.js';
+import { broadcastLive, bumpLiveSequence, liveSequence, subscribe } from './lib/live.js';
 import homeCameraRoutes from './routes/home-camera.js';
 import mockExamRoutes, { serveMockFile } from './routes/mock-exams.js';
 
@@ -167,14 +167,6 @@ export function createApp() {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ sequence: await liveSequence(req.session.userId) });
   });
-  app.use('/api', (req, res, next) => {
-    if (req.method === 'GET') return next();
-    const userId = req.session?.userId;
-    if (userId) res.on('finish', () => {
-      if (res.statusCode < 400) emit(userId, { type: 'changed' });
-    });
-    next();
-  });
   // any save drops the kept timetable answers of that student (before and after it runs)
   app.use('/api', (req, res, next) => {
     const uid = req.session?.userId;
@@ -190,6 +182,21 @@ export function createApp() {
   app.use('/api', requireRecentPasskey);
   // a repeating plan changes only with a parent's approval (once a parent has claimed a link)
   app.use('/api', planGate);
+  // Persist a per-user cursor before each authorised write is processed. This lets
+  // clients connected to another Worker isolate detect the completed save.
+  app.use('/api', async (req, res, next) => {
+    if (req.method === 'GET' || !req.session?.userId) return next();
+    const userId = req.session.userId;
+    try {
+      await bumpLiveSequence(userId);
+      res.on('finish', () => {
+        if (res.statusCode < 400) broadcastLive(userId, { type: 'changed' });
+      });
+      next();
+    } catch (error) {
+      next(error);
+    }
+  });
   setReplayRoutes(replayRoutes({ tasks: taskRoutes, schedule: scheduleRoutes, me: meRoutes, parent: parentStudent }));
   app.use('/api', parentStudent);
   // Apple Calendar is no longer written to automatically: the site's own schedule is the calendar.
