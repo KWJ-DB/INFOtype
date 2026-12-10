@@ -5,7 +5,7 @@
  */
 import { seatChanged, seatVer, seatWait } from '../lib/seatBus.js';
 import { Router } from 'express';
-import { exec, many, one, withAdvisoryLock } from '../db/pool.js';
+import { exec, many, one, trackRequestTask, withAdvisoryLock } from '../db/pool.js';
 import { parse, z, zText } from '../lib/validate.js';
 import { badRequest } from '../lib/errors.js';
 import { recordStudySession } from './study.js';
@@ -257,7 +257,9 @@ router.get('/kiosk/where', async (req, res) => {
   const { whereNow, glSeatNow, syncGreenlamp } = await import('../lib/greenlamp.js');
   if (req.query.fresh && Date.now() - (freshAt.get(req.session.userId) ?? 0) >= 10_000) {
     freshAt.set(req.session.userId, Date.now());
-    await Promise.race([syncGreenlamp(req.session.userId).catch(() => null), new Promise((r) => setTimeout(r, 8000))]);
+    const sync = syncGreenlamp(req.session.userId).catch(() => null);
+    trackRequestTask(sync);
+    await Promise.race([sync, new Promise((r) => setTimeout(r, 8000))]);
   }
   const [w, assigned] = await Promise.all([whereNow(req.session.userId), glSeatNow(req.session.userId).catch(() => false)]);
   res.json(w ? { ...w, assigned } : w);
