@@ -4,6 +4,7 @@
  * save like any other (passkey); ending only closes the open one (no prompt, so it can end itself when the time is up).
  */
 import { seatChanged, seatVer, seatWait } from '../lib/seatBus.js';
+import { waitLiveSequence } from '../lib/live.js';
 import { Router } from 'express';
 import { exec, many, one, trackRequestTask, withAdvisoryLock } from '../db/pool.js';
 import { parse, z, zText } from '../lib/validate.js';
@@ -402,14 +403,16 @@ router.get('/kiosk/seat-log', async (req, res) => {
   const start = Date.parse(`${todayKST(reset)}T00:00:00+09:00`) + reset * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
   // ?since=<version>: wake immediately on a seat change; otherwise reuse one held request for up to 15 seconds.
-  await seatWait(req.session.userId, Number(req.query.since) || 0, config.isWorker ? 5_000 : 750);
+  const seatVersion = config.isWorker
+    ? await waitLiveSequence(req.session.userId, Number(req.query.since) || 0, 5_000)
+    : (await seatWait(req.session.userId, Number(req.query.since) || 0, 750), seatVer(req.session.userId));
   const [log, current] = await Promise.all([
     seatLog(req.session.userId, start, start + 86400e3),
     currentSeat(req.session.userId),
   ]);
   const { whereNow } = await import('../lib/greenlamp.js');
   const where = req.query.v ? await whereNow(req.session.userId).catch(() => null) : null;
-  res.json(req.query.v ? { ver: seatVer(req.session.userId), log, current: loungeIfNotAtDesk(current, where), where } : log);
+  res.json(req.query.v ? { ver: seatVersion, log, current: loungeIfNotAtDesk(current, where), where } : log);
 });
 
 /** 'seated' held without a face while 그린램프 has the student in the lounge or 스퀘어: not at the desk. */
