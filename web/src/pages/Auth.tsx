@@ -99,7 +99,10 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     try {
       const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/passkey/options');
       const response = await startAuthentication({ optionsJSON: options });
-      const result = await post<{ csrfToken: string; name?: string; avatar?: string | null }>('/api/auth/passkey/verify', { response });
+      const result = await post<{ csrfToken?: string; name?: string; avatar?: string | null } | null>('/api/auth/passkey/verify', { response });
+      if (!result || typeof result.csrfToken !== 'string' || !result.csrfToken) {
+        throw new Error('로그인 응답에 보안 토큰이 없어요. 다시 로그인해 주세요.');
+      }
       setCsrf(result.csrfToken);
       try { localStorage.removeItem('infotype.face-session'); } catch { /* storage off */ }
       if (nativeHandoff) {
@@ -237,6 +240,9 @@ function FaceLogin({ onSignedIn }: { onSignedIn: (o: Origin, name?: string, avat
         if (!r.ok || !body.csrfToken) throw new Error(body.error || '얼굴로 로그인하지 못했어요.');
         return body as { csrfToken: string; name?: string; avatar?: string | null };
       });
+      if (!d || typeof d.csrfToken !== 'string' || !d.csrfToken) {
+        throw new Error('얼굴 로그인 응답이 올바르지 않아요. 다시 시도해 주세요.');
+      }
       setCsrf(d.csrfToken);
       setFaceSession(true);
       await onSignedIn(originOf(btn.current), d.name, d.avatar);
@@ -273,7 +279,10 @@ function Register({ status, onBack }: { status?: Status; onBack: () => void }) {
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await post<{ csrfToken: string }>('/api/auth/register', form);
+      const r = await post<{ csrfToken?: string } | null>('/api/auth/register', form);
+      if (!r || typeof r.csrfToken !== 'string' || !r.csrfToken) {
+        throw new Error('가입 응답에 보안 토큰이 없어요. 다시 시도해 주세요.');
+      }
       setCsrf(r.csrfToken);
       window.location.reload();
     } catch (error) {
@@ -401,7 +410,7 @@ function QrLogin({ onSignedIn }: { onSignedIn: (o: Origin, name?: string, avatar
       try {
         const r = await post<{ status: string; csrfToken?: string; name?: string; avatar?: string | null }>('/api/auth/qr/poll', { pollToken: req.pollToken });
         if (stop) return;
-        if (r.status === 'approved' && r.csrfToken) {
+        if (r && r.status === 'approved' && typeof r.csrfToken === 'string' && r.csrfToken) {
           stop = true;
           setCsrf(r.csrfToken);
           markQrSession(true);
