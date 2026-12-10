@@ -177,7 +177,8 @@ export function createApp() {
   });
   // Camera-pairing messages contain no saved user data; keep this ephemeral transport
   // session/CSRF protected without triggering a passkey prompt every polling cycle.
-  app.use('/api/home-camera', homeCameraRoutes);
+  // Raspberry Pi home-camera pairing is intentionally not part of the Worker migration.
+  if (!config.isWorker) app.use('/api/home-camera', homeCameraRoutes);
   // turning notifications on (and the parent links list) needs no keychain prompt; making or deleting links does
   app.use('/api', (req, res, next) => (req.method === 'GET' || req.path.startsWith('/push/') ? parentStudent(req, res, next) : next()));
   app.use('/api', requireRecentPasskey);
