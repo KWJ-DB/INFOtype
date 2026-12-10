@@ -1,5 +1,7 @@
 // @ts-check
 import pg from 'pg';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
 import { logger } from '../lib/logger.js';
 
@@ -8,21 +10,106 @@ pg.types.setTypeParser(1082, (v) => v);
 pg.types.setTypeParser(1700, (v) => (v === null ? null : Number(v)));
 pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v)));
 
-export const pool = new pg.Pool({
+const poolOptions = {
   connectionString: config.databaseUrl,
   ssl: config.databaseSsl ? { rejectUnauthorized: false } : false,
-  max: config.databasePoolMax,
-  // Opening a connection to the database (~70 ms away, with TLS) takes several round trips, about 0.4 s.
-  // So a few connections stay open between requests instead of closing after 30 s of quiet.
+  max: config.isWorker ? 5 : config.databasePoolMax,
   min: config.isWorker ? 0 : Math.min(2, config.databasePoolMax),
-  idleTimeoutMillis: config.isWorker ? 5_000 : 10 * 60_000,
+  idleTimeoutMillis: config.isWorker ? 1_000 : 10 * 60_000,
   keepAlive: !config.isWorker,
   connectionTimeoutMillis: 15_000,
+};
+
+/**
+ * Workers must not reuse a PostgreSQL client or Pool across request contexts.
+ * Hyperdrive performs the durable connection pooling outside the isolate, so a
+ * short-lived driver Pool is created for each incoming request/scheduled event.
+ */
+const requestPoolStorage = new AsyncLocalStorage();
+const registeredListeners = new Map();
+
+function createRequestPool() {
+  const requestPool = new pg.Pool(poolOptions);
+  for (const [event, listeners] of registeredListeners) {
+    for (const listener of listeners) requestPool.on(event, listener);
+  }
+  return requestPool;
+}
+
+function activeRequestPool() {
+  const current = requestPoolStorage.getStore();
+  if (!current) throw new Error('Database access outside an INFOtype Worker request context.');
+  return current;
+}
+
+function registerPoolListener(method, event, listener) {
+  if (method === 'on' || method === 'once') {
+    let set = registeredListeners.get(event);
+    if (!set) registeredListeners.set(event, (set = new Set()));
+    set.add(listener);
+    const current = requestPoolStorage.getStore();
+    if (current) current[method](event, listener);
+    return pool;
+  }
+  const set = registeredListeners.get(event);
+  set?.delete(listener);
+  if (set && !set.size) registeredListeners.delete(event);
+  const current = requestPoolStorage.getStore();
+  if (current) current[method](event, listener);
+  return pool;
+}
+
+const workerPool = new Proxy({}, {
+  get(_target, property) {
+    if (property === 'on' || property === 'once' || property === 'removeListener' || property === 'off') {
+      return (event, listener) => registerPoolListener(property, event, listener);
+    }
+    if (property === 'removeAllListeners') {
+      return (event) => {
+        if (event === undefined) registeredListeners.clear();
+        else registeredListeners.delete(event);
+        const current = requestPoolStorage.getStore();
+        current?.removeAllListeners(event);
+        return pool;
+      };
+    }
+    const current = activeRequestPool();
+    const value = current[property];
+    return typeof value === 'function' ? value.bind(current) : value;
+  },
 });
+
+const nodePool = config.isWorker ? null : new pg.Pool(poolOptions);
+export const pool = config.isWorker ? workerPool : nodePool;
 pool.on('error', (err) => logger.error({ err: err.message }, 'postgres pool error'));
+
+/** Run a Cloudflare scheduled task with one request-scoped PostgreSQL pool. */
+export async function runWithRequestPool(/** @type {() => Promise<any>} */ fn) {
+  if (!config.isWorker) return fn();
+  const requestPool = createRequestPool();
+  try {
+    return await requestPoolStorage.run(requestPool, fn);
+  } finally {
+    await requestPool.end().catch((error) => logger.warn({ err: String(error) }, 'request database pool close failed'));
+  }
+}
+
+/** Express middleware: bind all DB work for this request to its own pool. */
+export function requestPoolMiddleware(_req, res, next) {
+  if (!config.isWorker) return next();
+  const requestPool = createRequestPool();
+  let closing = null;
+  const close = () => {
+    closing ??= requestPool.end().catch((error) => logger.warn({ err: String(error) }, 'request database pool close failed'));
+  };
+  res.once('finish', close);
+  res.once('close', close);
+  requestPoolStorage.run(requestPool, () => next());
+}
 
 /** Open the kept connections now (at start) and touch them every few minutes so neither side drops them. */
 export function keepConnectionsWarm() {
+  if (config.isWorker) return;
   const n = Math.min(2, config.databasePoolMax);
   const warm = () => Promise.all(Array.from({ length: n }, () => pool.query('select 1'))).catch(() => undefined);
   void warm();
@@ -80,22 +167,78 @@ export async function tx(fn) {
 }
 
 /**
- * Serialize a multi-query workflow across all API instances, not just this Node process.
- * The dedicated connection holds a session advisory lock while the callback uses the pool.
+ * Cross-instance lock for a multi-query workflow.
+ * Node keeps its original PostgreSQL session advisory lock. Workers use a short
+ * expiring lease row because Hyperdrive uses transaction pooling and does not
+ * support session-level advisory locks.
  * @template T
  * @param {string} key
  * @param {() => Promise<T>} fn
  * @returns {Promise<T>}
  */
 export async function withAdvisoryLock(key, fn) {
-  const client = await pool.connect();
+  if (!config.isWorker) {
+    const client = await pool.connect();
+    const lockKey = `infotype:${key}`;
+    try {
+      await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [lockKey]);
+      return await fn();
+    } finally {
+      await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [lockKey]).catch(() => {});
+      client.release();
+    }
+  }
+
   const lockKey = `infotype:${key}`;
+  const owner = randomUUID();
+  const deadline = Date.now() + 120_000;
+  let acquired = false;
+
+  while (!acquired) {
+    const row = await one(
+      `INSERT INTO public.runtime_locks(lock_key, owner_token, expires_at)
+       VALUES($1, $2, now() + interval '90 seconds')
+       ON CONFLICT (lock_key) DO UPDATE
+       SET owner_token=EXCLUDED.owner_token, expires_at=EXCLUDED.expires_at
+       WHERE public.runtime_locks.expires_at < now()
+       RETURNING owner_token`,
+      [lockKey, owner],
+    );
+    acquired = Boolean(row);
+    if (acquired) break;
+    if (Date.now() >= deadline) throw new Error(`Timed out waiting for INFOtype lock: ${key}`);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  }
+
+  let lost = false;
+  let renewal = Promise.resolve();
+  const heartbeat = setInterval(() => {
+    renewal = renewal.then(async () => {
+      const row = await one(
+        `UPDATE public.runtime_locks
+         SET expires_at=now() + interval '90 seconds'
+         WHERE lock_key=$1 AND owner_token=$2
+         RETURNING owner_token`,
+        [lockKey, owner],
+      );
+      if (!row) lost = true;
+    }).catch((error) => {
+      lost = true;
+      logger.error({ lockKey, err: error instanceof Error ? error.message : String(error) }, 'runtime lock renewal failed');
+    });
+  }, 20_000);
+
   try {
-    await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [lockKey]);
-    return await fn();
+    const result = await fn();
+    await renewal;
+    if (lost) throw new Error(`Lost INFOtype lock while processing: ${key}`);
+    return result;
   } finally {
-    await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [lockKey]).catch(() => {});
-    client.release();
+    clearInterval(heartbeat);
+    await renewal;
+    await exec('DELETE FROM public.runtime_locks WHERE lock_key=$1 AND owner_token=$2', [lockKey, owner]).catch((error) => {
+      logger.warn({ lockKey, err: error instanceof Error ? error.message : String(error) }, 'runtime lock release failed');
+    });
   }
 }
 
