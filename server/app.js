@@ -188,7 +188,7 @@ export function createApp() {
     if (req.method === 'GET' || !req.session?.userId) return next();
     const userId = req.session.userId;
     const runAfterResponse = deferAfterResponse();
-    res.on('finish', () => {
+    const finishLiveUpdate = () => {
       if (res.statusCode < 400) {
         runAfterResponse(async () => {
           const sequence = await bumpLiveSequence(userId);
@@ -197,7 +197,9 @@ export function createApp() {
       } else {
         runAfterResponse(async () => undefined);
       }
-    });
+    };
+    res.once('finish', finishLiveUpdate);
+    res.once('close', () => runAfterResponse(async () => undefined));
     next();
   });
   setReplayRoutes(replayRoutes({ tasks: taskRoutes, schedule: scheduleRoutes, me: meRoutes, parent: parentStudent }));
