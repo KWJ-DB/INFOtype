@@ -73,7 +73,7 @@ Do not set `BACKEND_ORIGIN` to the Worker until its own health check is green. T
 
 ## Cron work moved
 
-The Worker has a minute Cron Trigger and reuses the existing task implementations for Kakao reminders, Green Lamp sync, task monitoring, daily maintenance, morning/supplies reminders, academy-leave notices, weekly parent reports, study-watch notifications, duel checks, and duty-link sync. The Korea-time schedule is covered by `test/cloudflare-schedule.test.js`.
+The Worker has a minute Cron Trigger and reuses the existing task implementations for Kakao reminders, Green Lamp sync, task monitoring, daily maintenance, morning/supplies reminders, academy-leave notices, weekly parent reports, study-watch notifications, duel checks, duty-link sync, and the kiosk's 3-minute away-notice check. Kiosk away notices are persisted in `kiosk_seat` and checked by Cron; they do not rely on a Worker `setTimeout` surviving after the request ends. The Korea-time schedule is covered by `test/cloudflare-schedule.test.js`.
 
 ## Important free-plan limits and verification
 
