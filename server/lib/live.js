@@ -50,10 +50,10 @@ export function broadcastLive(/** @type {string} */ userId, /** @type {Record<st
 
 /** Advance the shared cursor and fan out the same event to local SSE clients. */
 export async function emit(/** @type {string} */ userId, /** @type {Record<string, unknown>} */ data) {
-  markLiveEmission();
   let sequence = Date.now();
   try {
     sequence = await bumpLiveSequence(userId);
+    markLiveEmission();
   } catch (error) {
     console.error('[INFOtype live cursor]', error instanceof Error ? error.message : String(error));
   }
