@@ -17,7 +17,8 @@
     "audit:planning-v2": "node server/db/planning-v2-audit.js",
     "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
     "typecheck": "tsc -p jsconfig.json",
-    "check": "npm run typecheck && npm test && npm --prefix web run typecheck"
+    "check": "npm run typecheck && npm test && npm --prefix web run typecheck",
+    "analyze:api-logs": "node scripts/analyze-api-logs.mjs"
   },
   "dependencies": {
     "@googleapis/drive": "^20.0.0",
