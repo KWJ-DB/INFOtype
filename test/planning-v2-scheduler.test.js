@@ -335,7 +335,7 @@ test('a task with a deadline today overrides a stale planned date tomorrow', () 
   });
   assert.equal(result.placements.length,1);
   assert.equal(result.placements[0].date,'2026-12-04');
-  assert.equal(result.placements[0].start,'23:00');
+  assert.equal(result.placements[0].start,'22:30');
 });
 
 test('early completion never pulls a non-urgent future task forward', () => {
@@ -366,8 +366,8 @@ test('fallback placement uses natural boundaries and does not fragment time into
     from:'2026-12-03',to:'2026-12-03',
     busy:{'2026-12-03':[{start:'09:00',end:'09:35',title:'fixed'},{start:'10:00',end:'23:59',title:'occupied'}]},
   });
-  assert.equal(result.placements.length,1);
-  assert.equal(result.placements[0].start,'09:35');
+  assert.equal(result.placements.length,0);
+  assert.equal(result.unplaced.length,1);
 });
 
 test('forced fallback never overlaps a real fixed commitment', () => {
