@@ -10,7 +10,7 @@ globalThis.__INFOtypeWorkerBindings = {
 };
 
 // Load Worker-aware configuration and its DB runtime only after the binding marker exists.
-const { runWithRequestPool } = await import('./db/pool.js');
+const { runWithRequestPool, withAdvisoryLock } = await import('./db/pool.js');
 const { createApp } = await import('./app.js');
 const app = createApp();
 app.listen(3000);
@@ -47,6 +47,6 @@ async function runScheduledJobs(controller) {
 export default {
   fetch: fetchApi,
   async scheduled(controller, _env, ctx) {
-    ctx.waitUntil(runWithRequestPool(() => runScheduledJobs(controller)));
+    ctx.waitUntil(runWithRequestPool(() => withAdvisoryLock('cloudflare-scheduler-global', () => runScheduledJobs(controller))));
   },
 };
