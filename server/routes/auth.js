@@ -676,7 +676,7 @@ passkeyAccountRoutes.post('/auth/face-renew', faceLimiter, async (req, res) => {
     throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
   }
   if (byFace) faceLoginFails.delete(req.session.userId);
-  else void learnFace(req.session.userId, mine, samples, fm.nearest).catch(() => undefined);
+  else void trackRequestTask(learnFace(req.session.userId, mine, samples, fm.nearest)).catch(() => undefined);
   req.session.faceFails = 0;
   req.session.verifiedAt = req.session.freshAt = Date.now();
   req.session.freshVia = 'face';
