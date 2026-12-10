@@ -11,7 +11,7 @@ export function cloudflareJobNames(timestamp) {
   const hour = kst.getUTCHours();
   const minute = kst.getUTCMinutes();
   const weekday = kst.getUTCDay();
-  const jobs = ['daily-kakao'];
+  const jobs = ['daily-kakao', 'kiosk-away-watch'];
 
   if ((hour <= 1 || (hour >= 7 && hour <= 23)) || (hour >= 2 && hour <= 6 && minute % 30 === 0)) jobs.push('greenlamp-sync');
   if (minute % 5 === 0) jobs.push('task-watch');
