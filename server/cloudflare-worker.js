@@ -19,13 +19,13 @@ let fetchApiPromise;
 async function getFetchApi() {
   if (!fetchApiPromise) {
     fetchApiPromise = (async () => {
-      const [{ httpServerHandler }, { createApp }] = await Promise.all([
+      const [{ handleAsNodeRequest }, { createApp }] = await Promise.all([
         import('cloudflare:node'),
         import('./app.js'),
       ]);
       const app = createApp();
       app.listen(3000);
-      return httpServerHandler({ port: 3000 });
+      return (request) => handleAsNodeRequest(3000, request);
     })();
   }
   return fetchApiPromise;
