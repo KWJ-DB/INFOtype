@@ -135,6 +135,12 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
     await foldVocabHomework(userId, today);
     { const { labelVocabDays } = await import('./vocabDays.js'); await labelVocabDays(userId).catch(() => undefined); }
     await collapseRoutineCopies(userId, today);
+    if (made.length) {
+      const { syncLegacyTaskToV2 } = await import('../routes/tasks.js');
+      await tx(async (client) => {
+        for (const taskId of made) await syncLegacyTaskToV2(client, userId, taskId, taskId);
+      });
+    }
     await linkItemOrder(userId, today);
     await linkRoutineOrder(userId, today);
     if (made.length && options.place !== false) {
