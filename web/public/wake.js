@@ -30,6 +30,14 @@
 // The app picks up this answer instead of asking again (one round trip saved on every open).
 try {
   if (!window.__infotypeFeed && !/^\/(s|p)\//.test(location.pathname) && location.pathname !== '/omr-print')
-  window.__infotypeMe = fetch('/api/me', { cache: 'no-store', credentials: 'same-origin', headers: { accept: 'application/json' } });
+  window.__infotypeMe = fetch('/api/me', {
+    cache: 'no-store',
+    credentials: 'same-origin',
+    headers: { accept: 'application/json' },
+    // This is only a warm-up request. If it stalls, let the app make its own bounded retry.
+    signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(8_000)
+      : undefined
+  });
   if (window.__infotypeMe) window.__infotypeMe.catch(function () {});
 } catch (e) {}
