@@ -39,21 +39,40 @@ export function useMeQuery() {
   return useQuery({
     queryKey: ['me'],
     queryFn: async () => {
-      // The page already asked while it was loading (wake.js): use that answer once.
-      const early = (window as { __infotypeMe?: Promise<Response> }).__infotypeMe;
-      (window as { __infotypeMe?: Promise<Response> }).__infotypeMe = undefined;
+      // Ask the public auth endpoint first. An unsigned visitor must reach the login
+      // screen even if the private profile endpoint is temporarily unhealthy.
+      const early = (window as { __infotypeAuthStatus?: Promise<Response> }).__infotypeAuthStatus;
+      (window as { __infotypeAuthStatus?: Promise<Response> }).__infotypeAuthStatus = undefined;
+
+      let status: { authenticated?: boolean; csrfToken?: string } | null = null;
       if (early) {
-        const r = await early.catch(() => null);
-        if (r?.status === 401) { keepMe(null); return null; }
-        if (r?.ok) {
-          const body: unknown = await r.json().catch(() => null);
-          if (body && typeof body === 'object' && 'id' in body && 'settings' in body) {
-            const me = body as Me;
-            if (typeof me.csrfToken === 'string' && me.csrfToken) setCsrf(me.csrfToken);
-            keepMe(me);
-            return me;
+        const response = await early.catch(() => null);
+        if (response?.ok) status = await response.json().catch(() => null);
+      }
+      if (!status) {
+        try {
+          status = await get<{ authenticated?: boolean; csrfToken?: string }>('/api/auth/status');
+        } catch {
+          // Older deployments or a transient status failure: fall back to the session endpoint.
+          try {
+            const me = await get<Me>('/api/me');
+            if (me && typeof me === 'object' && me.id && me.settings) {
+              if (typeof me.csrfToken === 'string' && me.csrfToken) setCsrf(me.csrfToken);
+              keepMe(me);
+              return me;
+            }
+          } catch (error) {
+            if ((error as { status?: number }).status === 401) { keepMe(null); return null; }
+            throw error;
           }
+          throw new Error('로그인 상태를 확인하지 못했어요. 다시 시도해 주세요.');
         }
+      }
+
+      if (typeof status.csrfToken === 'string' && status.csrfToken) setCsrf(status.csrfToken);
+      if (status.authenticated !== true) {
+        keepMe(null);
+        return null;
       }
 
       try {
@@ -66,24 +85,20 @@ export function useMeQuery() {
         return me;
       } catch (error) {
         if ((error as { status?: number }).status === 401) { keepMe(null); return null; }
-
-        // /api/me can fail independently (for example, a stale session/profile lookup) while
-        // the public auth-status endpoint is still healthy. Do not strand an unsigned user
-        // on the generic server-error screen: confirm the session state before deciding.
+        // A stale session can exist after an interrupted deployment. Retrying the public
+        // status endpoint distinguishes that case from a real server outage.
         try {
-          const status = await get<{ authenticated?: boolean; csrfToken?: string }>('/api/auth/status');
-          if (typeof status.csrfToken === 'string' && status.csrfToken) setCsrf(status.csrfToken);
-          if (!status.authenticated) { keepMe(null); return null; }
-
-          // A signed-in session gets one clean retry in case the first profile read was transient.
-          const me = await get<Me>('/api/me');
-          if (me && typeof me === 'object' && me.id && me.settings) {
-            if (typeof me.csrfToken === 'string' && me.csrfToken) setCsrf(me.csrfToken);
-            keepMe(me);
-            return me;
+          const latest = await get<{ authenticated?: boolean; csrfToken?: string }>('/api/auth/status');
+          if (typeof latest.csrfToken === 'string' && latest.csrfToken) setCsrf(latest.csrfToken);
+          if (latest.authenticated !== true) { keepMe(null); return null; }
+          const retry = await get<Me>('/api/me');
+          if (retry && typeof retry === 'object' && retry.id && retry.settings) {
+            if (typeof retry.csrfToken === 'string' && retry.csrfToken) setCsrf(retry.csrfToken);
+            keepMe(retry);
+            return retry;
           }
-        } catch (recoveryError) {
-          if ((recoveryError as { status?: number }).status === 401) { keepMe(null); return null; }
+        } catch (retryError) {
+          if ((retryError as { status?: number }).status === 401) { keepMe(null); return null; }
         }
         throw error;
       }
