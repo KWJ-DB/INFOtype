@@ -46,17 +46,45 @@ export function useMeQuery() {
         const r = await early.catch(() => null);
         if (r?.status === 401) { keepMe(null); return null; }
         if (r?.ok) {
-          const me = (await r.json().catch(() => null)) as Me | null;
-          if (me?.csrfToken) { setCsrf(me.csrfToken); keepMe(me); return me; }
+          const body: unknown = await r.json().catch(() => null);
+          if (body && typeof body === 'object' && 'id' in body && 'settings' in body) {
+            const me = body as Me;
+            if (typeof me.csrfToken === 'string' && me.csrfToken) setCsrf(me.csrfToken);
+            keepMe(me);
+            return me;
+          }
         }
       }
+
       try {
         const me = await get<Me>('/api/me');
-        setCsrf(me.csrfToken);
+        if (!me || typeof me !== 'object' || !me.id || !me.settings) {
+          throw new Error('계정 정보를 올바르게 받지 못했어요.');
+        }
+        if (typeof me.csrfToken === 'string' && me.csrfToken) setCsrf(me.csrfToken);
         keepMe(me);
         return me;
       } catch (error) {
         if ((error as { status?: number }).status === 401) { keepMe(null); return null; }
+
+        // /api/me can fail independently (for example, a stale session/profile lookup) while
+        // the public auth-status endpoint is still healthy. Do not strand an unsigned user
+        // on the generic server-error screen: confirm the session state before deciding.
+        try {
+          const status = await get<{ authenticated?: boolean; csrfToken?: string }>('/api/auth/status');
+          if (typeof status.csrfToken === 'string' && status.csrfToken) setCsrf(status.csrfToken);
+          if (!status.authenticated) { keepMe(null); return null; }
+
+          // A signed-in session gets one clean retry in case the first profile read was transient.
+          const me = await get<Me>('/api/me');
+          if (me && typeof me === 'object' && me.id && me.settings) {
+            if (typeof me.csrfToken === 'string' && me.csrfToken) setCsrf(me.csrfToken);
+            keepMe(me);
+            return me;
+          }
+        } catch (recoveryError) {
+          if ((recoveryError as { status?: number }).status === 401) { keepMe(null); return null; }
+        }
         throw error;
       }
     },
