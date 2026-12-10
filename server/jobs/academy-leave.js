@@ -113,10 +113,12 @@ export async function leaveFor(/** @type {string} */ userId, now = Date.now()) {
   }
 }
 
+export async function academyLeaveTick() {
+  for (const userId of await users().catch(() => [])) await leaveFor(userId).catch((err) => logger.warn({ userId, err: err.message }, 'leave notice failed'));
+  if (told.size > 5000) told.clear();
+}
+
 export function startAcademyLeave() {
-  const job = cron.schedule('* 6-23 * * *', async () => {
-    for (const userId of await users().catch(() => [])) await leaveFor(userId).catch((err) => logger.warn({ userId, err: err.message }, 'leave notice failed'));
-    if (told.size > 5000) told.clear();
-  }, { timezone: 'Asia/Seoul' });
+  const job = cron.schedule('* 6-23 * * *', academyLeaveTick, { timezone: 'Asia/Seoul' });
   return { stop: () => job.stop() };
 }
