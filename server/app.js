@@ -8,7 +8,7 @@ import session from 'express-session';
 import PgSession from 'connect-pg-simple';
 import helmet from 'helmet';
 import { config } from './config.js';
-import { pool } from './db/pool.js';
+import { deferAfterResponse, pool } from './db/pool.js';
 import { logger } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
 import { cachedStore } from './lib/session-store.js';
@@ -125,7 +125,7 @@ export function createApp() {
       resave: false,
       saveUninitialized: false,
       rolling: true,
-      store: new PgStore({ pool, tableName: 'user_sessions', createTableIfMissing: !config.isWorker, pruneSessionInterval: config.isTest ? false : 60 * 15 }),
+      store: new PgStore({ pool, tableName: 'user_sessions', createTableIfMissing: !config.isWorker, pruneSessionInterval: config.isWorker || config.isTest ? false : 60 * 15 }),
       cookie: { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 1000 * 60 * 60 * 12 },
     }),
   );
@@ -184,18 +184,21 @@ export function createApp() {
   app.use('/api', planGate);
   // Persist a per-user cursor before each authorised write is processed. This lets
   // clients connected to another Worker isolate detect the completed save.
-  app.use('/api', async (req, res, next) => {
+  app.use('/api', (req, res, next) => {
     if (req.method === 'GET' || !req.session?.userId) return next();
     const userId = req.session.userId;
-    try {
-      const sequence = await bumpLiveSequence(userId);
-      res.on('finish', () => {
-        if (res.statusCode < 400) broadcastLive(userId, { type: 'changed', sequence });
-      });
-      next();
-    } catch (error) {
-      next(error);
-    }
+    const runAfterResponse = deferAfterResponse();
+    res.on('finish', () => {
+      if (res.statusCode < 400) {
+        runAfterResponse(async () => {
+          const sequence = await bumpLiveSequence(userId);
+          broadcastLive(userId, { type: 'changed', sequence });
+        });
+      } else {
+        runAfterResponse(async () => undefined);
+      }
+    });
+    next();
   });
   setReplayRoutes(replayRoutes({ tasks: taskRoutes, schedule: scheduleRoutes, me: meRoutes, parent: parentStudent }));
   app.use('/api', parentStudent);
