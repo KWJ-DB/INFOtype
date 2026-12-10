@@ -14,7 +14,7 @@ const workerEnv = Object.fromEntries(Object.entries(workerBindings).filter(([key
 const env = Object.assign({}, process.env, workerEnv, {
   DATABASE_URL: workerBindings.HYPERDRIVE?.connectionString || process.env.DATABASE_URL,
 });
-const isWorker = workerBindings.__INFOtypeWorker === true;
+const isWorker = workerBindings.__INFOtypeWorker === true || typeof WebSocketPair !== 'undefined';
 const hasHyperdrive = Boolean(workerBindings.HYPERDRIVE?.connectionString);
 const NODE_ENV = env.NODE_ENV || 'development';
 const isProd = NODE_ENV === 'production';
