@@ -278,8 +278,18 @@ router.post('/passkey/verify', authLimiter, async (req, res) => {
         transports: Array.isArray(passkey.transports_json) ? passkey.transports_json : [],
       },
     });
-  } catch {
-    throw unauthorized('패스키를 확인하지 못했어요. 다시 시도해 주세요.');
+  } catch (error) {
+    // Keep the browser message generic, but record the WebAuthn verifier's real
+    // failure reason in Worker observability so origin/RP/challenge failures are diagnosable.
+    console.error('[INFOtype WebAuthn sign-in verification failed]', {
+      name: error instanceof Error ? error.name : 'UnknownError',
+      message: error instanceof Error ? error.message : String(error),
+      origin: req.get('origin') || null,
+      host: req.get('host') || null,
+      expectedOrigin: config.baseUrl,
+      expectedRPID: config.rpId,
+    });
+    throw unauthorized('패스키 확인 요청을 검증하지 못했어요. 다시 시도해 주세요.');
   }
   if (!result.verified) throw unauthorized('패스키 인증에 실패했어요.');
   await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
