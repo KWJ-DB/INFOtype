@@ -175,7 +175,7 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
         : undefined);
       res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: requestSignal, cache: method === 'GET' ? 'no-store' : 'default', keepalive: opts.keepalive });
     } catch (error) {
-      if ((error as Error).name === 'AbortError') throw error;
+      if ((error as { name?: string } | null)?.name === 'AbortError') throw error;
       if (attempt < 4) { await new Promise((r) => setTimeout(r, [1000, 2000, 4000, 6000][attempt])); continue; }
       throw new ApiError(0, '네트워크에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.');
     }
